@@ -9,7 +9,9 @@ import 'host.dart';
 
 /// Converts relayed desktop snapshots into the state consumed by the native chat.
 class DesktopChatFeed {
-  DesktopChatFeed(this.client, this.id, this.publish);
+  DesktopChatFeed(this.client, this.id, this.publish) {
+    _snapshot = client.takeCreatedChat(id);
+  }
   final DesktopHostClient client;
   final String id;
   final void Function(ChatState) publish;
@@ -56,8 +58,10 @@ class DesktopChatFeed {
   }
 
   Future<bool> waitForSync() async {
+    // Opening a conversation on an older desktop can take the entire relay
+    // result window. Keep the first send pending while that read settles.
     if (!_ready.isCompleted) {
-      await _ready.future.timeout(const Duration(seconds: 10), onTimeout: () => false);
+      await _ready.future.timeout(const Duration(seconds: 45), onTimeout: () => false);
     }
     return !_closed && _view.controlReady;
   }
@@ -65,6 +69,14 @@ class DesktopChatFeed {
   Future<bool> refresh() async {
     if (_closed || !_foreground || _reading) return false;
     _timer?.cancel();
+    if (_opening && _snapshot != null) {
+      _opening = false;
+      _readGap.start();
+      _emit();
+      if (!_ready.isCompleted) _ready.complete(true);
+      _schedule(const Duration(milliseconds: 100));
+      return true;
+    }
     final delay = _opening ? Duration.zero : client.remote.watchDelay(client.pairId);
     if (delay > Duration.zero) {
       _schedule(delay);

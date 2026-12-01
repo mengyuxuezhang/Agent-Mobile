@@ -575,7 +575,7 @@ class ChatController extends Notifier<ChatState> {
     final host = ref.watch(activeHostProvider);
     _desktop = null;
     if (host.kind == HostKind.desktop) {
-      final client = ref.watch(activeConnectionProvider).value?.client;
+      final client = ref.watch(activeConnectionProvider.select((connection) => connection.value?.client));
       if (client is! DesktopHostClient) return const ChatState(loading: false, syncing: true);
       final feed = DesktopChatFeed(client, sessionId, (value) {
         if (ref.mounted) state = value;

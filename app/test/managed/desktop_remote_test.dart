@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
@@ -7,15 +8,19 @@ import 'package:dsh_app/managed/brand.dart';
 import 'package:dsh_app/managed/remote_desktop/chat_feed.dart';
 import 'package:dsh_app/managed/remote_desktop/client.dart';
 import 'package:dsh_app/managed/remote_desktop/host.dart';
+import 'package:dsh_app/managed/remote_desktop/options.dart';
 import 'package:dsh_app/managed/remote_desktop/screen.dart';
 import 'package:dsh_app/managed/session.dart';
 import 'package:dsh_app/secrets/secure_storage.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/remote/pairing_page.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
+import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +29,112 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chat/support/harness.dart';
+
 void main() {
+  for (final legacy in [false, true]) {
+    testWidgets('one tap creates and sends the first desktop message (legacy: $legacy)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      usePhoneView(tester);
+      mockClipboard(tester);
+      final remote = _NewChatRemote(legacy: legacy);
+      final host = DesktopHostClient(remote, 'office');
+      addTearDown(host.close);
+      final overrides = ChatHarness().overrides;
+      await tester.pumpWidget(
+        testApp(
+          const ChatScreen(),
+          overrides: [
+            ...overrides.skip(1).take(overrides.length - 4),
+            activeConnectionProvider.overrideWithValue(
+              AsyncData(HostConnection(client: host, isLocal: false, kind: HostKind.desktop, hostId: 'office')),
+            ),
+          ],
+        ),
+      );
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      container.read(activeHostProvider.notifier).select(const HostRef.desktop('office'));
+      await pumpFrames(tester);
+      final composer = find.byType(TextField);
+      await tester.enterText(composer, '第一句话');
+      await tester.pump();
+      await tester.tap(find.byIcon(AppIcons.send));
+      await pumpFrames(tester);
+
+      if (legacy) {
+        await tester.pump(const Duration(seconds: 12));
+        expect(tester.widget<TextField>(composer).controller!.text, '第一句话');
+        expect(remote.sent, isEmpty);
+        remote.opened.complete();
+        await pumpFrames(tester);
+      }
+      expect(container.read(currentSessionProvider), 'new-chat');
+      expect(remote.creates, 1);
+      expect(remote.sent, [
+        {'workspaceId': 'work', 'sessionId': 'new-chat', 'text': '第一句话'},
+      ]);
+      expect(remote.opens, legacy ? 1 : 0);
+      expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+      expect(container.read(chatProvider('new-chat')).model?.model, 'desktop-choice');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('remote options keep skills collapsed and find them by name or ID', (tester) async {
+    usePhoneView(tester);
+    DesktopOptions? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => chosen = await chooseDesktopOptions(
+                context,
+                {
+                  'models': [
+                    {'id': 'desktop-choice', 'name': 'Model on PC'},
+                  ],
+                  'defaultModelId': 'desktop-choice',
+                  'skills': [
+                    for (var i = 0; i < 80; i++) {'id': 'skill-$i', 'name': 'Utility $i'},
+                  ],
+                },
+                initial: (model: null, expert: null, mode: null, skills: const {}),
+                creating: true,
+              ),
+              child: const Text('Open options'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Desktop default · Model on PC'), findsOneWidget);
+    expect(find.text('0 selected of 80'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await tester.tap(find.text('Skills'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'skill-79');
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    await tester.tap(find.text('Utility 79'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Utility 77');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(CheckboxListTile, 'Utility 77'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected of 80'), findsOneWidget);
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(chosen?.skills, {'skill-79'});
+    expect(chosen?.model, isNull);
+  });
+
   testWidgets('scan action passes the decoded QR to the managed device session', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final session = ManagedSession();
@@ -402,6 +512,38 @@ class _QuestionRemote extends DesktopRemoteClient {
         return {};
       default:
         throw StateError('Unexpected method: $method');
+    }
+  }
+}
+
+class _NewChatRemote extends _QuestionRemote {
+  _NewChatRemote({required this.legacy});
+
+  final bool legacy;
+  final opened = Completer<void>();
+  final sent = <RemoteJson>[];
+  int creates = 0;
+  int opens = 0;
+  static const chat = {'status': 'idle', 'modelId': 'desktop-choice'};
+
+  @override
+  Future<RemoteJson> request(String method, [RemoteJson fields = const {}, String? deviceId]) async {
+    switch (method) {
+      case 'sessions/create':
+        expect(fields['modelId'], isNull);
+        creates++;
+        return {'sessionId': 'new-chat', 'workspaceId': 'work', if (!legacy) 'chat': chat};
+      case 'chat/open':
+        opens++;
+        await opened.future;
+        return {'chat': chat};
+      case 'chat/watch':
+        return {};
+      case 'chat/send':
+        sent.add(fields);
+        return {};
+      default:
+        return super.request(method, fields, deviceId);
     }
   }
 }

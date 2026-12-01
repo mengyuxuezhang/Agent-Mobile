@@ -6293,6 +6293,17 @@ class L10nEn extends L10n {
   String get desktopRemoteNoSkills => 'No skills available in this workspace';
 
   @override
+  String desktopRemoteSkillSelection(int selected, int total) {
+    return '$selected selected of $total';
+  }
+
+  @override
+  String get desktopRemoteSearchSkills => 'Search skills';
+
+  @override
+  String get desktopRemoteNoSkillMatches => 'No matching skills';
+
+  @override
   String get desktopRemoteNormalMode => 'Default mode';
 
   @override
@@ -6306,6 +6317,11 @@ class L10nEn extends L10n {
 
   @override
   String get desktopRemoteUseDefault => 'Use desktop default';
+
+  @override
+  String desktopRemoteDefaultModel(String name) {
+    return 'Desktop default · $name';
+  }
 
   @override
   String get desktopRemoteApplyOptions => 'Apply';

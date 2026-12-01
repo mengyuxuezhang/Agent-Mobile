@@ -750,8 +750,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         allowGoal: id == null || controller?.desktop?.goalAvailable == true,
       );
       if (!current() || selected == null) return;
-      if (id != null && selected.model != null && selected.model != ref.read(chatProvider(id)).model?.model) {
-        if (await controller?.desktop?.act('chat/configure', {'modelId': selected.model}) != true || !current()) return;
+      final effectiveModel = selected.model ?? catalog['defaultModelId'] as String?;
+      if (id != null && effectiveModel != null && effectiveModel != ref.read(chatProvider(id)).model?.model) {
+        if (await controller?.desktop?.act('chat/configure', {'modelId': effectiveModel}) != true || !current()) return;
       }
       client.setOptions(id, selected);
       setState(() {});
@@ -844,6 +845,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       if (mode == SendMode.interrupt) return;
       // session/create can finish before its first follow snapshot. Keep
       // the draft visible while waiting; a timeout must not eat the message.
+      // The new conversation may not have a widget listener until the next frame.
+      if (client is DesktopHostClient) {
+        final subscription = ref.listenManual(chatProvider(sessionId), (_, _) {});
+        WidgetsBinding.instance.addPostFrameCallback((_) => subscription.close());
+      }
       final wait = Object();
       bool current() => identical(_syncWait, wait) && _draftKey == _draftFor(sessionId) && ownsDraft();
       setState(() => _syncWait = wait);

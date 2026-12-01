@@ -35,6 +35,7 @@ class DesktopHostClient extends DshClient {
   final _targets = <String, String>{};
   final _titles = <String, String>{};
   final _options = <String?, DesktopOptions>{};
+  (String, RemoteJson)? _createdChat;
   final _running = <String, bool>{};
   final _workspaceUpdates = StreamController<WorkspaceUpdate>.broadcast();
   List<Workspace> _workspaces = [];
@@ -46,6 +47,15 @@ class DesktopHostClient extends DshClient {
       _options[sessionId] ?? (model: null, expert: null, mode: null, skills: const {});
 
   void setOptions(String? sessionId, DesktopOptions value) => _options[sessionId] = value;
+
+  RemoteJson? takeCreatedChat(String id) {
+    final created = _createdChat;
+    _createdChat = null;
+    return switch (created) {
+      (final sessionId, final snapshot) when sessionId == id => snapshot,
+      _ => null,
+    };
+  }
 
   Future<void> ensureTarget(String id) async {
     if (!_targets.containsKey(id)) await listSessions();
@@ -161,6 +171,10 @@ class DesktopHostClient extends DshClient {
     final workspace = result['workspaceId'] as String? ?? workspaceId;
     if (workspace == null) throw const DesktopRemoteException('WORKSPACE_UNAVAILABLE');
     _targets[id] = workspace;
+    _createdChat = switch (result['chat']) {
+      final RemoteJson chat => (id, chat),
+      _ => null,
+    };
     setOptions(id, picks);
     if (identical(_options[null], picks)) _options.remove(null);
     return SessionCreated(id, null);

@@ -11054,6 +11054,24 @@ abstract class L10n {
   /// **'此工作区没有可选技能'**
   String get desktopRemoteNoSkills;
 
+  /// No description provided for @desktopRemoteSkillSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {selected} 项，共 {total} 项'**
+  String desktopRemoteSkillSelection(int selected, int total);
+
+  /// No description provided for @desktopRemoteSearchSkills.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索技能'**
+  String get desktopRemoteSearchSkills;
+
+  /// No description provided for @desktopRemoteNoSkillMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的技能'**
+  String get desktopRemoteNoSkillMatches;
+
   /// No description provided for @desktopRemoteNormalMode.
   ///
   /// In zh, this message translates to:
@@ -11083,6 +11101,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'使用桌面端默认设置'**
   String get desktopRemoteUseDefault;
+
+  /// No description provided for @desktopRemoteDefaultModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随电脑默认 · {name}'**
+  String desktopRemoteDefaultModel(String name);
 
   /// No description provided for @desktopRemoteApplyOptions.
   ///

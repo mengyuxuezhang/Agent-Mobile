@@ -5945,6 +5945,17 @@ class L10nZh extends L10n {
   String get desktopRemoteNoSkills => '此工作区没有可选技能';
 
   @override
+  String desktopRemoteSkillSelection(int selected, int total) {
+    return '已选 $selected 项，共 $total 项';
+  }
+
+  @override
+  String get desktopRemoteSearchSkills => '搜索技能';
+
+  @override
+  String get desktopRemoteNoSkillMatches => '没有匹配的技能';
+
+  @override
   String get desktopRemoteNormalMode => '默认模式';
 
   @override
@@ -5958,6 +5969,11 @@ class L10nZh extends L10n {
 
   @override
   String get desktopRemoteUseDefault => '使用桌面端默认设置';
+
+  @override
+  String desktopRemoteDefaultModel(String name) {
+    return '跟随电脑默认 · $name';
+  }
 
   @override
   String get desktopRemoteApplyOptions => '确认选择';
