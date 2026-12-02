@@ -22,7 +22,7 @@ def brand_inputs(config):
     color = config.get("themeColor")
     if config.get("schema") != "agent-mobile-build-v1":
         raise ValueError("Expected a YushuHub Android project export")
-    if not isinstance(project, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", project):
+    if not isinstance(project, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,62}", project):
         raise ValueError("Invalid project ID")
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 or ord(c) == 127 for c in name):
         raise ValueError("Invalid application name")
@@ -33,7 +33,18 @@ def brand_inputs(config):
         raise ValueError("The project requires an HTTPS client API address")
     if not url.path.rstrip("/").endswith("/api"):
         raise ValueError("The client API address must end in /api/")
-    application_id = "cn.mengyunet.agent.mobile.p_" + project.replace("-", "_")
+    managed_application_id = config.get("applicationId")
+    if managed_application_id is not None:
+        if not isinstance(managed_application_id, str) or not re.fullmatch(
+            r"cn\.mengyunet\.agent\.mobile\.managed\.p_[a-f0-9]{64}", managed_application_id
+        ):
+            raise ValueError("Invalid managed Android application ID")
+        application_id = managed_application_id
+    elif "_" in project:
+        # Use a separate namespace and preserve hyphen boundaries to avoid APK ID collisions.
+        application_id = "cn.mengyunet.agent.mobile.slug.p_" + project.replace("-", ".p_")
+    else:
+        application_id = "cn.mengyunet.agent.mobile.p_" + project.replace("-", "_")
     return {
         "AGENT_PROJECT_ID": project,
         "AGENT_APP_NAME": name.strip(),
@@ -81,6 +92,7 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("--abi", choices=("arm64", "x64"), default="arm64")
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--unsigned-release", action="store_true", help="prepare a release APK for the managed signer")
     parser.add_argument("--version", default="0.1.0")
     parser.add_argument("--icon", type=Path, help="prepared PNG from the project brand")
     parser.add_argument("--check", action="store_true", help="validate the export without building")
@@ -100,8 +112,14 @@ def main():
         parser.error("Version must use major.minor.patch")
     version_code = build_number()
     defines["DSH_APP_VERSION"] = f"{args.version}+{version_code}"
+    if args.unsigned_release and (not args.release or not defines["AGENT_ANDROID_APPLICATION_ID"].startswith(
+        "cn.mengyunet.agent.mobile.managed.p_"
+    )):
+        parser.error("--unsigned-release requires a release with a managed Android application ID")
     mode = "release" if args.release else "debug"
-    if args.release:
+    if args.unsigned_release:
+        defines["AGENT_ANDROID_UNSIGNED_RELEASE"] = "true"
+    elif args.release:
         defines["AGENT_ANDROID_REQUIRE_SIGNING"] = "true"
     with tempfile.TemporaryDirectory(prefix="agent-mobile-brand-") as tmp:
         temporary = Path(tmp)

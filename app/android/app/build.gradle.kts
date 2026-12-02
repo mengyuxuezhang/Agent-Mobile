@@ -45,7 +45,9 @@ fun buildMinuteVersionCode(): Int {
     return (t.year - 2026) * 100_000_000 + t.monthValue * 1_000_000 + t.dayOfMonth * 10_000 + t.hour * 100 + t.minute
 }
 
-if ((flutterDefines["AGENT_ANDROID_REQUIRE_SIGNING"] == "true" ||
+val managedUnsignedRelease = flutterDefines["AGENT_ANDROID_UNSIGNED_RELEASE"] == "true"
+
+if (!managedUnsignedRelease && (flutterDefines["AGENT_ANDROID_REQUIRE_SIGNING"] == "true" ||
         providers.gradleProperty("agentRequireReleaseSigning").orNull == "true") && !hasWholeReleaseKey) {
     error("Agent Mobile release builds require a valid signing configuration")
 }
@@ -153,7 +155,7 @@ android {
         debug {
             // tooling/dev-run.sh installs debug over the release build on a phone, data
             // kept: Android only allows that with the same key.
-            if (hasWholeReleaseKey) signingConfig = signingConfigs.getByName("release")
+            if (!managedUnsignedRelease && hasWholeReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         release {
             // Use the release key when configured; local builds without key.properties fall back to debug.
