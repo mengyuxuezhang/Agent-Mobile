@@ -32,6 +32,14 @@ Android 从上游 v1.3.0 选择性移植了本机会话、引擎升级恢复、D
 
 梦羽 Agent 的正式 Android 版本由构建机指定，与上游 Flutter 工程的默认版本分开维护。发布时锁定版本标签对应的完整源码提交及构建机上的 Android 版本。管理员在「构建发布」检查 arm64 APK、对应源码和更新元数据，验收原签名覆盖升级和品牌登录后，再按项目推送安卓版。
 
+### 梦羽 Agent Android 0.1.13
+
+仅更新 Android 发布版本号，应用功能保持不变。
+
+标签 `v0.1.13` 对应 `16bde026b62082d347c7b91c64d2de8009d4059d`。官方 Android 源码清单、构建节点对应版本和完整提交核对通过。品牌安装包由负责人独立构建、测试和推送。
+
+公开清单 SHA-256 为 `61e44e628bd4ea05bd3fb997d22d3bcff7405baabfa563cdf936d2200bb87ea0`。 [官方 Android 源码清单](https://updates.okpa.cn/agent/android-source/latest.json)
+
 ### 梦羽 Agent Android 0.1.12
 
 为 OKPA 管理服务迁移准备 Android 品牌包，重新构建后使用新站点的登录与更新地址。
