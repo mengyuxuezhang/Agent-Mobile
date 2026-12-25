@@ -38,6 +38,14 @@ Agent Mobile 是 [dsh-Go](https://github.com/ccch1mneyyy/dsh-Go) 的 Android 衍
 
 梦羽 Agent 的正式 Android 版本由构建机指定，与上游 Flutter 工程的默认版本分开维护。发布时锁定版本标签对应的完整源码提交及构建机上的 Android 版本。管理员在「构建发布」检查 arm64 APK、对应源码和更新元数据，验收原签名覆盖升级和品牌登录后，再按项目推送安卓版。
 
+### 梦羽 Agent Android 0.1.14
+
+跟进 dsh-Go 2.3.3，升级手机本地运行时至 r17，更新会话、工具调用和手机操作体验。保留品牌账号、会员、模型、桌面协作和独立更新入口。支持由站点按项目开启长文本和图片传输加速，未开启的品牌沿用原有线路。
+
+标签 `v0.1.14` 对应 `7663e4cca231a37e8f01a296a5a1a28cfd43b008`。官方 Android 源码清单、构建节点对应版本和完整提交核对通过。品牌安装包由负责人独立构建、测试和推送。
+
+公开清单 SHA-256 为 `df093a0ad74da3db5bc07e677ce2667909b877d5edb6203750d0d90474ffd9e0`。 [官方 Android 源码清单](https://updates.okpa.cn/agent/android-source/latest.json)
+
 ### 梦羽 Agent Android 0.1.13
 
 仅更新 Android 发布版本号，应用功能保持不变。
