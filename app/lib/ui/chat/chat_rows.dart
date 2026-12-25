@@ -78,6 +78,22 @@ final class ToolGroupRow extends ChatRow {
   String get key => 'g${tools.first.key}';
 }
 
+/// 和别的 Agent 的一段来往:连续的几次「问 / 等 / 答」画成一条对话。它是给人看的,
+/// 一轮收起后留在外面。
+final class PeerTalkRow extends ChatRow {
+  const PeerTalkRow(this.tools, {this.earlier = const [], this.live = false});
+  final List<ToolChatItem> tools;
+
+  /// What this turn already said to them, in runs before this one: whom it waits
+  /// for may have been asked there.
+  final List<ToolChatItem> earlier;
+
+  /// The turn runs and this is the last of it.
+  final bool live;
+  @override
+  String get key => 'pt${tools.first.key}';
+}
+
 final class NoticeRowData extends ChatRow {
   const NoticeRowData(this.item);
   final NoticeChatItem item;
@@ -212,8 +228,12 @@ List<ChatRow> deriveRows({
   List<TurnTrace> turns = const [],
   bool foldTurns = false,
   List<TurnArtifacts> artifacts = const [],
+  bool compactTools = false,
 }) {
   debugDeriveRowsCount++;
+  // Her conversation (伙伴小屋): what she used is folded away, one call or many,
+  // and so is every ended turn's process, however it ended.
+  final groupAt = compactTools ? 1 : toolGroupThreshold;
   final rows = <ChatRow>[];
   final attached = <String>{};
   var tools = <ToolChatItem>[];
@@ -235,7 +255,7 @@ List<ChatRow> deriveRows({
     // 带原生卡片的调用单独成行,把前后切成几段,每段照旧(≥ 3 次成组)。
     var run = <ToolChatItem>[];
     void flushRun({bool live = false}) {
-      if (run.length >= toolGroupThreshold) {
+      if (run.length >= groupAt) {
         rows.add(ToolGroupRow(run, live: live));
       } else {
         for (final tool in run) {
@@ -245,7 +265,28 @@ List<ChatRow> deriveRows({
       run = <ToolChatItem>[];
     }
 
-    for (final tool in tools) {
+    for (var i = 0; i < tools.length; i++) {
+      final tool = tools[i];
+      if (isPeerTool(tool)) {
+        var end = i + 1;
+        while (end < tools.length && isPeerTool(tools[end])) {
+          end++;
+        }
+        final talk = tools.sublist(i, end);
+        // Looking who is here, with nobody spoken to, is an ordinary call.
+        if (talk.any((tool) => tool.name == 'peers_send' || tool.name == 'peers_wait')) {
+          flushRun();
+          rows.add(
+            PeerTalkRow(
+              talk,
+              earlier: turnTools.takeWhile((tool) => !identical(tool, talk.first)).where(isPeerTool).toList(),
+              live: live && end == tools.length,
+            ),
+          );
+          i = end - 1;
+          continue;
+        }
+      }
       if (hasToolCard(tool)) {
         flushRun();
         rows.add(ToolCallRow(tool));
@@ -372,7 +413,7 @@ List<ChatRow> deriveRows({
     final trace = turn;
     final done = trace != null && !trace.running && trace.endSeq != null ? trace : null;
     var index = lastText;
-    if (foldTurns && done != null && pieceStart != null && (done.endReason?.isCompleted ?? false)) {
+    if (foldTurns && done != null && pieceStart != null && (compactTools || (done.endReason?.isCompleted ?? false))) {
       index = fold(done, index, cut: cut);
     }
     final footnote = last ? done : null;

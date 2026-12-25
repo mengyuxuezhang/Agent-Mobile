@@ -21,6 +21,7 @@ const _expected = <String, String>{
   'DSHA': 'Copyright (c) 2026 qiannianhuanxiang',
   'Libraries.dev': 'Copyright (c) 2026 Jakub Antalik',
   'Paper Shaders': 'Copyright (c) Paper Design, Inc.',
+  'werift': 'Copyright (c) shinyoshiaki',
   'Shizuku-API': 'Copyright (c) 2021 RikkaW',
   'tawcroot (tawc)': 'Copyright (c) 2026 Sophie Winter',
   'libadb-android': 'Copyright 2021 Muntashir Al-Islam',
@@ -29,6 +30,7 @@ const _expected = <String, String>{
   'Bouncy Castle': 'Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc.',
   'XZ for Java': 'Copyright (C) The XZ for Java authors and contributors',
   'AndroidX WebKit': 'The Android Open Source Project',
+  'AndroidX Media3': 'The Android Open Source Project',
   'ONNX Runtime': 'Copyright (c) Microsoft Corporation',
   'Silero VAD': 'Copyright (c) 2020-present Silero Team',
   'smart-turn': 'Copyright (c) 2024–2025, Daily',
@@ -38,9 +40,14 @@ const _expected = <String, String>{
   'Phosphor Icons': 'Copyright (c) 2023 Phosphor Icons',
   'Material Icons': 'Google',
   'discourse-emojis': 'Joffrey Jaffeux',
+  'Lobe Icons': 'Copyright (c) 2023 LobeHub',
   'JetBrains Mono': 'Copyright 2020 The JetBrains Mono Project Authors',
+  'Noto Serif SC': '© 2017-2023 Adobe (http://www.adobe.com/)',
+  'Cormorant Garamond': 'Copyright 2015 The Cormorant Project Authors',
   'jQuery': 'Copyright OpenJS Foundation and other contributors, https://openjsf.org/',
   'Lodash': 'Copyright OpenJS Foundation and other contributors <https://openjsf.org/>',
+  'Zod': 'Copyright (c) 2025 Colin McDonnell',
+  'YAML (eemeli/yaml)': 'Copyright Eemeli Aro <eemeli@gmail.com>',
   'Streaming Zipformer zh-en (sherpa-onnx)': 'csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20',
 };
 
@@ -74,6 +81,7 @@ void main() {
       'Bouncy Castle',
       'XZ for Java',
       'AndroidX WebKit',
+      'AndroidX Media3',
       'ONNX Runtime',
       'Silero VAD',
       'smart-turn',
@@ -100,7 +108,10 @@ void main() {
       for (final name in gradle) {
         expect(names, isNot(contains(name)), reason: name);
       }
-      expect(names, containsAll(['Node.js', 'HarmonyOS runtime packages', 'DS Bot', 'Libraries.dev', 'Phosphor Icons']));
+      expect(
+        names,
+        containsAll(['Node.js', 'HarmonyOS runtime packages', 'DS Bot', 'Libraries.dev', 'Phosphor Icons']),
+      );
     });
 
     test('Node says whose it is and its terms; each package once', () {
@@ -167,9 +178,11 @@ void main() {
       'DeepSeek Harness',
       'ds-harness-remote',
       'DSHA',
+      'werift',
       'Shizuku-API',
       'Phosphor Icons',
       'discourse-emojis',
+      'Lobe Icons',
     ]) {
       expect(textOf(package), contains(_mit), reason: package);
       expect(textOf(package), isNot(contains('Apache License')), reason: package);
@@ -179,12 +192,28 @@ void main() {
       'libadb-android',
       'Conscrypt',
       'AndroidX WebKit',
+      'AndroidX Media3',
       'flutter_webrtc',
       'AudioSwitch',
       'Material Icons',
     ]) {
       expect(textOf(package), contains(_apache), reason: package);
     }
+    expect(
+      textOf('werift'),
+      allOf([
+        contains('werift-webrtc 0.29.4'),
+        contains('dns-packet@5.6.1'),
+        contains('Copyright (c) 2016 Mathias Buus'),
+        contains('multicast-dns@7.2.5'),
+        contains('Copyright (c) 2015 Mathias Buus'),
+        contains('thunky@1.1.0'),
+        contains('Copyright (c) 2018 Mathias Buus'),
+        contains('@leichtgewicht/ip-codec@2.0.5'),
+        contains('Copyright (c) 2021 Martin Heidegger'),
+        contains(_mit),
+      ]),
+    );
     expect(textOf('spake2-android'), allOf(contains(_lgpl), contains(_gpl)));
     expect(
       textOf('Phase'),
@@ -194,7 +223,9 @@ void main() {
     expect(textOf('flutter_webrtc'), contains(_mit));
     expect(textOf('WebRTC'), allOf(contains('Neither the name of Google'), contains('Additional IP Rights Grant')));
     expect(textOf('XZ for Java'), contains('Permission to use, copy, modify, and/or distribute'));
-    expect(textOf('JetBrains Mono'), contains('SIL OPEN FONT LICENSE Version 1.1'));
+    for (final font in ['JetBrains Mono', 'Noto Serif SC', 'Cormorant Garamond']) {
+      expect(textOf(font), contains('SIL OPEN FONT LICENSE Version 1.1'), reason: font);
+    }
     expect(textOf('Unicode Character Database (15.0.0)'), File('tool/unicode-15.0-LICENSE.txt').readAsStringSync());
     // The canvas libraries: their own LICENSE files, as published (npm tarball integrity in
     // THIRD_PARTY_NOTICES.md), and the shipped builds those files go with.
@@ -213,9 +244,28 @@ void main() {
         'f71e8ed126b46346494aad5486874cd8f0aafe95092ed67d2e3cb6110f939abc',
         'a9705dfc47c0763380d851ab1801be6f76019f6b67e40e9b873f8b4a0603f7a9',
       ),
+      (
+        'Zod',
+        'assets/licenses/zod-4.6.7-LICENSE.txt',
+        'assets/tavern/zod-4.6.7.min.js',
+        '3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8',
+        '3320c08ae7b97e5a977aac7ea438f9cb1238020e3a8b3bc7cfde2d1965a4e38a',
+      ),
+      (
+        'YAML (eemeli/yaml)',
+        'assets/licenses/yaml-2.9.1-LICENSE.txt',
+        'assets/tavern/yaml-2.9.1.min.js',
+        '5bba27375d93e9119f76c1015f7672cf9ad5f70952296e0842fb2243d6376869',
+        'ccdebd91f1f455d059da218b7f794aaa794705781740e67e94cd0dba0419df29',
+      ),
     ]) {
       expect(textOf(package), File(license).readAsStringSync(), reason: package);
-      expect(textOf(package), contains(_mit), reason: package);
+      // YAML's is ISC, the others MIT.
+      expect(
+        textOf(package),
+        contains(package.startsWith('YAML') ? 'Permission to use, copy, modify' : _mit),
+        reason: package,
+      );
       expect(sha256.convert(File(license).readAsBytesSync()).toString(), licenseSha, reason: license);
       expect(sha256.convert(File(build).readAsBytesSync()).toString(), buildSha, reason: build);
     }

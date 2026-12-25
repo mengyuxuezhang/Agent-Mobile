@@ -2,9 +2,13 @@
 
 Agent Mobile 是 [dsh-Go](https://github.com/ccch1mneyyy/dsh-Go) 的 Android 衍生客户端，原作者为 ccch1mneyyy。手机端及纳入发行包的二开代码按 AGPL-3.0 提供，第三方组件遵照原许可，见 [LICENSE](../LICENSE) 和 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
-初始基线记录在 [UPSTREAM_REV](../UPSTREAM_REV)。原始上游历史包含另行授权的素材。升级时先在独立检出获取目标版本，再运行 `python tooling/import-android-upstream.py <archive.zip> <目标目录>` 生成筛选后的源码基线，比较两个筛选版本的差异，并将差异应用到产品分支。上游原始历史与排除素材保留在本地参考区。合入后更新基线提交并检查资源及实际 APK。二开业务代码位于 `app/lib/managed/`。宿主层只负责注册入口与平台配置。
+当前上游基线为 [dsh-Go v2.3.3](https://github.com/ccch1mneyyy/dsh-Go/releases/tag/v2.3.3)，完整提交记录在 [UPSTREAM_REV](../UPSTREAM_REV)。品牌 Android 版本由构建机单独指定。品牌账号、会员、模型网关和桌面协作在 `app/lib/managed/` 维护。应用更新只读取 `AGENT_UPDATE_FEED` 指定的 HTTPS 项目清单，无有效地址时禁用远程检查。
 
-Android 从上游 v1.3.0 选择性移植了本机会话、引擎升级恢复、DNS、历史图片快照、消息选字引用、模型名称布局和长图分享的改动。对比全量上游差异时继续使用 `UPSTREAM_REV` 的完整基线。构建 x64 或 arm64 包前要从当前代码重建该 ABI 的运行时，才能包含引擎和 DNS 更新。
+跟进时从最新 `origin/main` 建立独立开发分支。在本地参考区分别获取基线和目标稳定版的源码 ZIP，对两份归档都运行 `python tooling/import-android-upstream.py <archive.zip> <目标目录>`，再以旧版筛选结果为共同基线，将上游变化与当前产品代码做三方合并。上游原始历史与排除素材保留在参考区。此前从 v1.3.0 单独移植的功能已纳入完整基线。检查补丁清单和素材后更新 `UPSTREAM_REV`。
+
+在 Linux 上从当前源码运行 `bash runtime/build-runtime.sh arm64-v8a`（x64 对应 `x86_64`），再用 `python tooling/check_runtime_bundle.py arm64` 检查输入。v2.3.3 的运行时为 r17，使用 DSH 0.3.0-rc.2 和 Node 24.22.3。旧版 r15 缓存只供旧版本构建。发布前用原签名覆盖安装验证品牌登录、已有会话、设备配对、本机引擎升级及项目更新入口。
+
+界面现支持中、英、西、日、俄、韩六种语言。账号与桌面协作的二开文案保留中英文，其余四种语言暂用英文。编辑 `app/lib/l10n/parts/` 后运行 `python app/tool/l10n_merge.py --no-gen`，在 `app/` 运行 `flutter gen-l10n`，最后在仓库根目录运行 `python app/tool/guide_sync.py` 同步内置指南。
 
 当前仓库包含 Android 代码、其运行时和共享依赖。导入时排除了上游网站、分发服务、其他平台工程与上游发布工作流。素材排除范围包括上游品牌源图及生成图、Deepy 和鲸娘宠物源文件及生成包、鲸尾活动图、求星弹窗贴纸、带原品牌或吉祥物的展示图和测试图。无品牌图片时使用中性图标。品牌构建可使用项目方提供的 PNG 图标。素材条款见 [ASSETS.md](../ASSETS.md)。
 
@@ -23,6 +27,8 @@ Android 从上游 v1.3.0 选择性移植了本机会话、引擎升级恢复、D
 「购买会员」读取后台已有的套餐、价格和会员信息。配置了支付宝电脑网站支付的项目会提示用户在电脑端使用同一账号付款，回到手机刷新权益。后台维护的品牌和套餐文案共用一份。手机内付款需要另行接入支付宝手机网站支付的下单、通知和回跳流程。
 
 模型适配位于 `app/lib/managed/`，沿用上游自定义 provider 接口。应用进程将获授权的模型请求转发至同一个 YushuHub 项目的模型网关。DSH 持有本次启动的临时本地连接密钥。安卓版将品牌登录凭据保存在独立的 Android Keystore 加密存储中，重开应用后先校验凭据再恢复登录。旧版升级后需要登录一次才能建立加密记录。后台仍按签发起 30 天和原撤销规则判定有效性，退出登录会删除本地凭据。模型用量和账务以 YushuHub 记录为准，应用不会本地预扣或自动重发。退出账号立即关闭转发并尝试清理本机 provider。
+
+开发分支的托管模型支持可选会话标记，默认关闭。普通 OEM 构建无需新增参数、服务或域名。仅当本次模型列表请求成功且响应头 `X-Agent-Model-Session` 的值严格等于 `am1/<当前项目 ID>` 时，应用才开启本地会话标记。r17 传入的会话键由本地网关消费，网关只在发往原项目聊天接口的请求头中加入派生的 `X-Agent-Session-Id`。无标记、标记无效或再次获取列表时未声明支持均可正常聊天。是否中转由各站点决定，标记不作为认证凭据。验证时分别覆盖未开启、其他项目、当前项目和撤销声明四种情况。
 
 运行 `dart run tool/managed/verify_model_gateway.dart`（工作目录 `app/`）可验证环回 HTTP 转发、授权模型拦截、流式用量和积分不足响应。Android 模拟器使用 x64 flavor 和同源 x86_64 DSH 运行时。首次后台联调先核对会员、余额和模型，发送一条短消息后刷新积分流水，对照桌面端同账号记录。Android 13 x64 模拟器已验证同项目账号登录、授权模型回复和后台扣费。单条对话有可能触发多笔模型调用，用积分流水汇总核对余额。
 

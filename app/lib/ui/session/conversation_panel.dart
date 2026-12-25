@@ -1,19 +1,21 @@
-// The side panel with a conversation open: 信息 and 插件, the shortcuts at its foot.
+// The side panel with a conversation open: 信息 and 插件, the terminal and the full page
+// beside them, the shortcuts at its foot.
 // Everything else about a conversation is on the page behind its title.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/quick_panel_state.dart';
 import '../common/segmented_pill.dart';
 import '../shell/drawer/drawer_destination.dart';
 import '../shell/quick_panel.dart';
+import '../terminal/terminal_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'conversation_overview.dart' show openConversationTab;
 import 'conversation_panes.dart';
-import 'session_detail_page.dart';
 
 /// Which side is showing, and which plugin; they come back as they were left.
 class ConversationPaneController extends Notifier<String> {
@@ -65,11 +67,17 @@ class ConversationPanel extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              _Key(
+              PanelKey(
+                key: const ValueKey('pane-terminal'),
+                icon: AppIcons.terminal,
+                label: l10n.hubTerminal,
+                onTap: () => Navigator.of(context).push(TerminalPage.route(sessionId)),
+              ),
+              PanelKey(
                 key: const ValueKey('pane-open-full'),
                 icon: AppIcons.openExternal,
                 label: l10n.shellPanelOpenFull,
-                onTap: () => SessionDetailPage.open(context, sessionId),
+                onTap: () => openConversationTab(context, sessionId, null),
               ),
             ],
           ),
@@ -88,24 +96,37 @@ class ConversationPanel extends ConsumerWidget {
             ),
           ),
         ),
-        if (destinations.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-            // Every shortcut ticked on a narrow phone doesn't fit on one line.
-            child: Wrap(
-              alignment: WrapAlignment.spaceEvenly,
-              children: [
-                for (final destination in destinations)
-                  _Key(
-                    key: ValueKey('quick-panel-${destination.name}'),
-                    icon: destination.icon,
-                    label: destination.label(l10n),
-                    onTap: () => onOpen(destination),
-                  ),
-              ],
-            ),
-          ),
+        if (destinations.isNotEmpty) PanelShortcuts(destinations: destinations, onOpen: onOpen),
       ],
+    );
+  }
+}
+
+/// The side panel's foot: the shortcuts 快捷入口 lists, as keys.
+class PanelShortcuts extends StatelessWidget {
+  const PanelShortcuts({super.key, required this.destinations, required this.onOpen});
+
+  final List<DrawerDestination> destinations;
+  final ValueChanged<DrawerDestination> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      // Every shortcut ticked on a narrow phone doesn't fit on one line.
+      child: Wrap(
+        alignment: WrapAlignment.spaceEvenly,
+        children: [
+          for (final destination in destinations)
+            PanelKey(
+              key: ValueKey('quick-panel-${destination.name}'),
+              icon: destination.icon,
+              label: destination.label(l10n),
+              onTap: () => onOpen(destination),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -161,13 +182,13 @@ class _Plugins extends ConsumerWidget {
           child: Row(
             children: [
               for (final p in panes) ...[
-                _Chip(
+                PanelChip(
                   key: ValueKey('pane-${p.id}'),
                   icon: p.icon,
                   label: p.label(),
                   selected: p.id == pane.id,
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    Feel.tick();
                     ref.read(conversationPluginProvider.notifier).select(p.id);
                   },
                 ),
@@ -182,8 +203,9 @@ class _Plugins extends ConsumerWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({super.key, required this.icon, required this.label, required this.selected, required this.onTap});
+/// One of several panes to pick between: a capsule with its glyph and name.
+class PanelChip extends StatelessWidget {
+  const PanelChip({super.key, required this.icon, required this.label, required this.selected, required this.onTap});
 
   final IconData icon;
   final String label;
@@ -228,8 +250,9 @@ class _Chip extends StatelessWidget {
   }
 }
 
-class _Key extends StatelessWidget {
-  const _Key({super.key, required this.icon, required this.label, required this.onTap});
+/// A key in the panel's head or foot: a glyph, named by its tooltip.
+class PanelKey extends StatelessWidget {
+  const PanelKey({super.key, required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;

@@ -19,11 +19,13 @@ import '../../phone/android_shell_page.dart';
 import '../../phone/app_rules_page.dart';
 import '../../phone/dnd_mode_page.dart';
 import '../../phone/phone_control_screen.dart';
+import '../../phone/phone_skills_page.dart';
 import '../../phone/phone_unlock_page.dart';
 import '../../phone/system_actions_page.dart';
 import '../../plugins/plugin_inventory_page.dart';
 import '../../plugins/plugins_screen.dart';
 import '../../providers/providers_page.dart';
+import '../../remote/model_channels_page.dart';
 import '../../remote/remote_screen.dart';
 import '../../share_hosted/hosted_links_page.dart';
 import '../about_page.dart';
@@ -64,6 +66,7 @@ Widget settingsPage(SettingsPageId id, {String? sessionId}) => switch (id) {
   SettingsPageId.phoneAlwaysAllow => const PhoneAlwaysAllowPage(),
   SettingsPageId.phoneAndroidShell => const AndroidShellPage(),
   SettingsPageId.phoneDnd => const PhoneDndPage(),
+  SettingsPageId.phoneSkills => const PhoneSkillsPage(),
   SettingsPageId.phoneUnlocks => const PhoneUnlockPage(),
   SettingsPageId.systemActions => const SystemActionsPage(),
   SettingsPageId.linuxEnvironment => const LinuxEnvironmentPage(),
@@ -72,6 +75,7 @@ Widget settingsPage(SettingsPageId id, {String? sessionId}) => switch (id) {
   SettingsPageId.systemAccess => const SystemAccessPage(),
   SettingsPageId.diagnostics => const DiagnosticsPage(),
   SettingsPageId.models => const ProvidersPage(),
+  SettingsPageId.agentChannels => const ModelChannelsPage(),
   SettingsPageId.engineParams => const EngineSettingsHubPage(),
   SettingsPageId.subagent => const SubagentSettingsPage(),
   SettingsPageId.agentLoop => const AgentLoopSettingsPage(),

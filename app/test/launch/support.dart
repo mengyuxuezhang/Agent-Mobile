@@ -2,13 +2,14 @@
 // shipped launcher icon drawn the way the system splash draws it, and a pump.
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:dsh_app/launch/custom_launch.dart';
 import 'package:dsh_app/launch/launch_state.dart';
+import 'package:dsh_app/launch/whale_motion.dart';
 import 'package:dsh_app/ui/launch/launch_overlay.dart';
+import 'package:dsh_app/ui/launch/whale_painter.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -53,43 +54,14 @@ class FakeLaunchChannel extends LaunchChannel {
   void stopListening() => calls.add('stopListening');
 }
 
-/// The 桌面图标 a launcher entry shows (mist, night, frost, ink), straight from res: its
-/// background layer's gradient under its xxxhdpi foreground, cut to a circle, [px] square, as
-/// the splash draws it on a Pixel. Call inside `tester.runAsync`.
-Future<ui.Image> shippedIcon(int px, {String variant = 'mist'}) async {
-  final suffix = variant == 'mist' ? '' : '_$variant';
-  final xml = File('android/app/src/main/res/drawable/ic_launcher${suffix}_background.xml').readAsStringSync();
-  final colours = [
-    for (final m in RegExp(r'android:color="#([0-9A-Fa-f]{8})"').allMatches(xml))
-      Color(int.parse(m.group(1)!, radix: 16)),
-  ];
-  final bytes = File('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher${suffix}_foreground.png').readAsBytesSync();
-  final codec = await ui.instantiateImageCodec(bytes);
-  final foreground = (await codec.getNextFrame()).image;
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  final side = px.toDouble();
-  canvas.clipPath(Path()..addOval(Rect.fromLTWH(0, 0, side, side)));
-  // The visible 72 of the 108 grid fills the square.
-  canvas
-    ..save()
-    ..scale(side / 72)
-    ..translate(-18, -18)
-    ..drawRect(
-      const Rect.fromLTWH(0, 0, 108, 108),
-      Paint()..shader = ui.Gradient.linear(const Offset(7.57, -5.87), const Offset(100.43, 113.87), colours),
-    )
-    ..drawImageRect(
-      foreground,
-      Rect.fromLTWH(0, 0, foreground.width.toDouble(), foreground.height.toDouble()),
-      const Rect.fromLTWH(0, 0, 108, 108),
-      Paint()..filterQuality = FilterQuality.high,
-    )
-    ..restore();
-  final image = await recorder.endRecording().toImage(px, px);
-  foreground.dispose();
-  return image;
-}
+/// The managed build stages the project icon only at packaging time.
+/// Supply a distinct system bitmap for each simulated Android launcher.
+Future<ui.Image> shippedIcon(int px, {String variant = 'mist'}) => flatImage(px, px, switch (variant) {
+  'night' => const Color(0xff182445),
+  'frost' => const Color(0xffb9ddff),
+  'ink' => const Color(0xff151515),
+  _ => const Color(0xff3745ad),
+});
 
 /// A plain square in [color], for tests that only measure.
 Future<ui.Image> flatImage(int width, int height, Color color) async {
@@ -168,3 +140,11 @@ double opacityOf(WidgetTester tester, Finder finder) => tester.widget<Opacity>(f
 
 /// Angle helper for the sweep geometry.
 double degrees(double radians) => radians * 180 / math.pi;
+
+/// The default motion's canvas, while the whale plays.
+final whaleCanvas = find.byKey(LaunchOverlay.whaleKey);
+
+WhalePainter whaleOf(WidgetTester tester) => tester.widget<CustomPaint>(whaleCanvas).painter! as WhalePainter;
+
+/// How far into the whale's timeline the launch screen is, ms.
+double whaleMs(WidgetTester tester) => whaleOf(tester).progress.value * WhaleMotion.total.inMilliseconds;

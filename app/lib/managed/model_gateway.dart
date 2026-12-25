@@ -4,11 +4,21 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 
 String managedRandomId() => base64UrlEncode(List<int>.generate(32, (_) => _random.nextInt(256))).replaceAll('=', '');
 
 final _random = Random.secure();
+
+// The local OpenAI adapter truncates prompt_cache_key at 64 characters.
+// Ambiguous or absent keys stay on the ordinary route. Never use the active
+// screen as the session: the engine can run several conversations at once.
+String? _relaySession(Object? value) {
+  if (value is! String || value.isEmpty || value.length >= 64 || value.trim().isEmpty) return null;
+  final digest = sha256.convert(utf8.encode(value));
+  return 'am1_${base64UrlEncode(digest.bytes).replaceAll('=', '')}';
+}
 
 /// One local engine lease. The engine only receives a temporary local key.
 class ManagedModelGateway {
@@ -18,6 +28,7 @@ class ManagedModelGateway {
     required this.projectId,
     required this.token,
     required this.allowedModels,
+    this.sessionHint = false,
     this.modelsWithoutTools = const {},
     this.onSessionRejected,
   });
@@ -26,6 +37,7 @@ class ManagedModelGateway {
   final String projectId;
   final String token;
   final Set<String> allowedModels;
+  final bool sessionHint;
   final Set<String> modelsWithoutTools;
   final Future<void> Function()? onSessionRejected;
   final http.Client _transport;
@@ -77,18 +89,20 @@ class ManagedModelGateway {
         return await _error(output, 403, 'Model is unavailable for this account');
       }
 
-      final outbound = modelsWithoutTools.contains(json['model'])
-          ? utf8.encode(
-              jsonEncode(
-                json
-                  ..remove('tools')
-                  ..remove('tool_choice')
-                  ..remove('parallel_tool_calls')
-                  ..remove('functions')
-                  ..remove('function_call'),
-              ),
-            )
-          : body;
+      // Consume the local-only field here. It must not change the provider's
+      // cache policy or expose the raw engine conversation ID.
+      final hasCacheKey = sessionHint && json.containsKey('prompt_cache_key');
+      final session = hasCacheKey ? _relaySession(json.remove('prompt_cache_key')) : null;
+      final stripTools = modelsWithoutTools.contains(json['model']);
+      if (stripTools) {
+        json
+          ..remove('tools')
+          ..remove('tool_choice')
+          ..remove('parallel_tool_calls')
+          ..remove('functions')
+          ..remove('function_call');
+      }
+      final outbound = hasCacheKey || stripTools ? utf8.encode(jsonEncode(json)) : body;
       final upstream = http.AbortableRequest('POST', endpoint, abortTrigger: abort.future)
         ..followRedirects = false
         ..headers.addAll({
@@ -97,6 +111,7 @@ class ManagedModelGateway {
           'accept': 'text/event-stream, application/json',
           'x-agent-project-id': projectId,
           'x-agent-client-platform': 'android',
+          'x-agent-session-id': ?session,
           'x-request-id': managedRandomId(),
         })
         ..bodyBytes = outbound;

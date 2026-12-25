@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_notes.dart';
 import '../../state/settings_state.dart';
+import '../chat/agent/agent_mark.dart';
 import '../chat/chat_rows.dart';
 import '../chat/dsh_ui/dsh_ui.dart';
 import '../chat/widgets/assistant_message.dart';
@@ -19,6 +20,7 @@ import '../chat/widgets/attachments.dart';
 import '../chat/widgets/change_card.dart';
 import '../chat/widgets/command_row.dart';
 import '../chat/widgets/notice_row.dart';
+import '../chat/widgets/peer_message.dart';
 import '../chat/widgets/stream_motion.dart';
 import '../chat/widgets/tool_row.dart';
 import '../chat/widgets/turn_footnote.dart';
@@ -71,7 +73,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
   late final _physics = _FollowPhysics(() => _pinned);
 
   List<ChatRow> _rows = const [];
-  Set<String> _keys = const {};
+  Map<String, int> _rowIndices = const {};
   Set<int> _running = const {};
   final Map<String, int> _fresh = {};
   final Set<String> _settling = {};
@@ -97,7 +99,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
     if (widget.live) {
       var order = 0;
       for (final row in rows) {
-        if (_keys.contains(row.key)) continue;
+        if (_rowIndices.containsKey(row.key)) continue;
         final animate = switch (row) {
           TurnProcessRow() => false,
           _ => true,
@@ -112,7 +114,8 @@ class _ReplayListState extends ConsumerState<ReplayList> {
       _settling.clear();
     }
     _rows = rows;
-    _keys = {for (final r in rows) r.key};
+    // The first row wins, as in the delegate's original indexWhere lookup.
+    _rowIndices = {for (var i = rows.length - 1; i >= 0; i--) rows[i].key: i};
     _running = running;
   }
 
@@ -151,6 +154,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
     _derive(widget.frame, fold: ref.watch(settingsProvider.select((s) => s.foldCompletedTurns)));
     _followAfterFrame();
     final rows = _rows;
+    final indices = _rowIndices;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: CustomScrollView(
@@ -162,11 +166,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
             delegate: SliverChildBuilderDelegate(
               (context, i) => _buildRow(rows, i),
               childCount: rows.length,
-              findChildIndexCallback: (key) {
-                if (key is! ValueKey<String>) return null;
-                final i = rows.indexWhere((r) => r.key == key.value);
-                return i < 0 ? null : i;
-              },
+              findChildIndexCallback: (key) => key is ValueKey<String> ? indices[key.value] : null,
             ),
           ),
           SliverToBoxAdapter(child: SizedBox(height: widget.bottomInset + AppSpace.sm)),
@@ -225,6 +225,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
       ),
       ToolCallRow(:final item, :final card) => ToolRow(item: item, card: card, onRespond: _noRespond),
       ToolGroupRow(:final tools, :final live) => ToolGroup(tools: tools, live: live, onRespond: _noRespond),
+      final PeerTalkRow row => PeerTalk(row: row, self: AgentMark.dshId),
       final TurnProcessRow row => TurnProcess(
         row: row,
         settle: _settling.remove(row.key),
@@ -244,7 +245,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
 double replayGapBefore(ChatRow row, ChatRow? previous) {
   bool isUser(ChatRow? r) => r is UserRow || r is PendingRow;
   bool isProcess(ChatRow? r) => switch (r) {
-    ToolCallRow() || ToolGroupRow() || CommandNoticeRow() => true,
+    ToolCallRow() || ToolGroupRow() || PeerTalkRow() || CommandNoticeRow() => true,
     AssistantRow(:final item) => item.text.trim().isEmpty && item.reasoning.trim().isNotEmpty,
     NoticeRowData(:final item) => item.kind != 'error',
     _ => false,

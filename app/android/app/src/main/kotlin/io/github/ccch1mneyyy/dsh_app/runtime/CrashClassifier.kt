@@ -51,6 +51,8 @@ data class RunFailure(
     val diagnostics: String?,
     /** Seconds between the ready transition and exit; null when ready was never reported. */
     val upSeconds: Long?,
+    /** The guest shell couldn't resolve its working directory or execute DSH under PRoot. */
+    val prootCompatibilityFailure: Boolean = false,
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "kind" to kind.wire,
@@ -63,6 +65,7 @@ data class RunFailure(
         "recent" to recent,
         "diagnostics" to diagnostics,
         "upSeconds" to upSeconds,
+        "prootCompatibilityFailure" to prootCompatibilityFailure,
     )
 }
 
@@ -76,8 +79,8 @@ object CrashClassifier {
     private val FATAL = listOf(
         Regex("^dsh: startup failed:"),
         Regex("^dsh: fatal (uncaught exception|load failure):"),
-        // Thrown before startup proper: a malformed patch layer, a .env with a launch-only variable, ...
-        Regex("^[A-Za-z]*Error: dsh: "),
+        // Thrown before startup proper: a malformed patch layer, a .env with a launch-only variable, or local-web prep.
+        Regex("^[A-Za-z]*Error: dsh(?:-app)?: "),
         Regex("^dsh: profile startup and cleanup failed"),
     )
     private val HEAP_OOM = Regex(
@@ -132,6 +135,16 @@ object CrashClassifier {
         )
 
     fun isFatal(line: String): Boolean = FATAL.any { it.containsMatchIn(line) }
+
+    fun isNoSpaceError(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }
+            .take(16)
+            .any { NO_SPACE.containsMatchIn(it.message.orEmpty()) }
+
+    fun isProotCompatibilityFailure(failure: RunFailure, tail: List<String>): Boolean =
+        failure.kind == FailureKind.LAUNCH_FAILED && failure.exitCode == 126 &&
+            "sh: 0: getcwd() failed: Function not implemented" in tail &&
+            "/bin/sh: 1: exec: /usr/local/bin/dsh: Bad address" in tail
 
     fun redact(line: String): String = TOKEN.replace(line) { "${it.groupValues[1]}=•••" }
 

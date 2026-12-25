@@ -35,7 +35,6 @@ function text(value, max = 256) {
     || /[\u0000-\u001f]/.test(value)) fail('invalid_record');
   return value;
 }
-function copy(value) { return structuredClone(value); }
 function validDay(value) {
   if (typeof value !== 'string' || !DAY.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
@@ -89,8 +88,11 @@ function validateState(value) {
     ids.add(record.rid); amount(record.estimateMicros, true);
     if (record.outputDate !== undefined && !validDay(record.outputDate)) fail('corrupt');
     const normalized = normalizeRequest(record.request);
-    if (record.payload !== undefined && (Buffer.byteLength(JSON.stringify(record.payload)) > 32768
-      || createHash('sha256').update(JSON.stringify(record.payload)).digest('hex') !== normalized.paramsHash)) fail('corrupt');
+    if (record.payload !== undefined) {
+      const payload = JSON.stringify(record.payload);
+      if (Buffer.byteLength(payload) > 32768
+        || createHash('sha256').update(payload).digest('hex') !== normalized.paramsHash) fail('corrupt');
+    }
     if (requestIdentity(normalized, record.estimateMicros) !== record.identity) fail('corrupt');
     if (record.providerTaskId !== undefined
       && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(record.providerTaskId)) fail('corrupt');
@@ -104,7 +106,7 @@ function validateState(value) {
   return value;
 }
 
-function dayAt(milliseconds) {
+export function dayAt(milliseconds) {
   if (!Number.isFinite(milliseconds)) fail('invalid_clock');
   const parts = Object.fromEntries(dayFormat.formatToParts(new Date(milliseconds))
     .map(part => [part.type, part.value]));
@@ -140,6 +142,9 @@ export function createBudgetLedger(trustedDirectory, { clock = Date.now, checkpo
     directoryIdentity ??= info;
   }
   async function syncDirectory(path) {
+    // Windows cannot open directories with O_RDONLY for fsync (EPERM/EISDIR);
+    // file-level handle.sync() and atomic rename() remain enforced.
+    if (process.platform === 'win32') return;
     let handle;
     try {
       handle = await open(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0));
@@ -232,7 +237,7 @@ export function createBudgetLedger(trustedDirectory, { clock = Date.now, checkpo
           validateState(state);
           await durableReplace(filename, state, outcome.label);
         }
-        return copy(outcome.result(state));
+        return outcome.result(state); // state was parsed for this transaction alone
       }, { signal });
     } catch (error) {
       if (error instanceof BudgetError) throw error;
@@ -250,6 +255,17 @@ export function createBudgetLedger(trustedDirectory, { clock = Date.now, checkpo
   return {
     async snapshot(options) {
       return transaction(state => result(false, 'read', state), options);
+    },
+    async releaseReserved(options) {
+      return transaction(state => {
+        let released = 0;
+        for (const record of state.requests) {
+          if (record.state !== 'reserved') continue;
+          record.state = 'released';
+          released++;
+        }
+        return result(released > 0, 'release-reserved', released);
+      }, options);
     },
     async setDailyLimit(limitMicros, expectedRevision, options) {
       amount(limitMicros); amount(expectedRevision);
@@ -273,7 +289,7 @@ export function createBudgetLedger(trustedDirectory, { clock = Date.now, checkpo
         }
         const day = dayAt(clock());
         if (usedFor(state, day) + BigInt(estimateMicros) > BigInt(state.dailyLimitMicros)) fail('budget_exceeded');
-        const record = { rid, identity, day, estimateMicros, request: normalized, state: 'reserved', ...(payload === undefined ? {} : { payload, outputDate: new Date(clock()).toISOString().slice(0, 10) }) };
+        const record = { rid, identity, day, estimateMicros, request: normalized, state: 'reserved', ...(payload === undefined ? {} : { payload, outputDate: day }) };
         state.requests.push(record);
         return result(true, 'reserve', { created: true, record });
       }, options);

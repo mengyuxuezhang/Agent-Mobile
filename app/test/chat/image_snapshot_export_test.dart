@@ -9,7 +9,6 @@ import 'package:dsh_app/state/image_snapshots.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 
 const _channel = MethodChannel('test/image-snapshot-export');
 const _session = 'session';
@@ -50,7 +49,7 @@ void main() {
     final entries = await cache.list(followLinks: false).toList();
     return entries
         .whereType<Directory>()
-        .where((entry) => p.basename(entry.path).startsWith('image-snapshot-export-'))
+        .where((entry) => entry.path.split(Platform.pathSeparator).last.startsWith('image-snapshot-export-'))
         .toList();
   }
 
@@ -95,7 +94,7 @@ void main() {
     await overwrite('current image');
     final nativeCopies = <File>[];
     native = (method, path) async {
-      expect(path, startsWith(p.join(cache.path, 'image-snapshot-export-')));
+      expect(path, startsWith('${cache.path}${Platform.pathSeparator}image-snapshot-export-'));
       expect(path, isNot(startsWith('${support.path}/')));
       expect(File(path).uri.pathSegments.last, 'chart.png');
       // The real Harmony handlers copy before settling their Dart Future.

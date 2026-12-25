@@ -1,5 +1,5 @@
-// The composer's context ring (22dp; accent below 60%, warning to 85%, danger
-// above) and the usage sheet.
+// The usage sheet, and the figures and colours every context readout shares
+// (accent below 60%, warning to 85%, danger above).
 
 import 'dart:math' as math;
 
@@ -66,90 +66,12 @@ Color contextTone(BuildContext context, double fraction) {
   return Theme.of(context).colorScheme.primary;
 }
 
-/// 输入条里的上下文占用:小环 + 百分比(只画环在静止帧里像加载圈),
-/// 点开用量弹层。60% 起环和字一起变色。
-class ContextRing extends StatelessWidget {
-  const ContextRing({super.key, required this.fraction, this.onTap});
-
-  final double fraction;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
-    final tone = contextTone(context, fraction);
-    return Semantics(
-      button: onTap != null,
-      label: l10n.activityUsageContextSemantics(formatPercent(fraction)),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkResponse(
-        onTap: onTap,
-        radius: 26,
-        child: SizedBox(
-          height: 36,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CustomPaint(
-                  size: const Size.square(15),
-                  painter: _RingPainter(
-                    fraction: fraction,
-                    track: colors.onSurface.withValues(alpha: 0.12),
-                    fill: tone,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  formatPercent(fraction),
-                  style: AppType.monoLabel(
-                    color: fraction >= 0.6 ? tone : DshColors.of(context).textTertiary,
-                    weight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.fraction, required this.track, required this.fill});
-
-  final double fraction;
-  final Color track;
-  final Color fill;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 2.2;
-    final rect = (Offset.zero & size).deflate(stroke / 2);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = track);
-    // A visible sliver even at <1%: the ring should say "in use", not "empty".
-    final sweep = math.max(fraction.clamp(0.0, 1.0), 0.02) * math.pi * 2;
-    canvas.drawArc(rect, -math.pi / 2, sweep, false, paint..color = fill);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.fraction != fraction || old.track != track || old.fill != fill;
-}
-
-/// 用量弹层：上下文窗口、本对话的 token 和适用的服务额度。
-Future<void> showUsageSheet(BuildContext context, {required String sessionId, ModelSelection? model}) {
+/// 用量弹层:上下文窗口、本对话的 token、DeepSeek 余额。
+Future<void> showUsageSheet(BuildContext context, {required String sessionId, ModelSelection? model, String? speed}) {
   return showAppSheet<void>(
     context,
     isScrollControlled: true,
-    builder: (context) => UsageSheet(sessionId: sessionId, model: model),
+    builder: (context) => UsageSheet(sessionId: sessionId, model: model, speed: speed),
   );
 }
 
@@ -165,10 +87,13 @@ Future<void> showUsageSheet(BuildContext context, {required String sessionId, Mo
 ///     本对话 …          DeepSeek 余额 …
 /// ```
 class UsageSheet extends ConsumerWidget {
-  const UsageSheet({super.key, required this.sessionId, this.model});
+  const UsageSheet({super.key, required this.sessionId, this.model, this.speed});
 
   final String sessionId;
   final ModelSelection? model;
+
+  /// This conversation's decoding speed, its figure only (`117`).
+  final String? speed;
 
   static const _margin = EdgeInsets.symmetric(horizontal: SheetTitleBar.inset);
 
@@ -177,6 +102,7 @@ class UsageSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final usage = ref.watch(sessionUsageProvider(sessionId));
     final pricing = model == null ? null : knownPricing['${model!.provider}/${model!.model}'];
+    final subscription = Subscription.fromWire(model?.provider);
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -186,14 +112,12 @@ class UsageSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetTitleBar(l10n.activityUsage),
-            SessionUsageSections(usage: usage, pricing: pricing, sheet: true, margin: _margin),
-            if (Subscription.fromWire(model?.provider) case final subscription?) ...[
-              const SizedBox(height: 16),
+            SessionUsageSections(usage: usage, pricing: pricing, speed: speed, sheet: true, margin: _margin),
+            const SizedBox(height: 16),
+            if (subscription == null && !ManagedBrand.isConfigured)
+              BalanceCard(title: l10n.activityUsageBalance, margin: _margin)
+            else if (subscription != null && subscription != Subscription.chatgptOfficial)
               _SubscriptionQuota(subscription: subscription, margin: _margin),
-            ] else if (!ManagedBrand.isConfigured) ...[
-              const SizedBox(height: 16),
-              BalanceCard(title: l10n.activityUsageBalance, margin: _margin),
-            ],
           ],
         ),
       ),
@@ -212,9 +136,8 @@ class _SubscriptionQuota extends ConsumerWidget {
     final profile = ref.watch(subscriptionProfileProvider(subscription));
     final currentProfile = profile.isLoading || profile.hasError ? null : profile.value;
     if (currentProfile != null && !isSubscriptionRoute(currentProfile)) {
-      return ManagedBrand.isConfigured
-          ? const SizedBox.shrink()
-          : BalanceCard(title: l10n.activityUsageBalance, margin: margin);
+      if (ManagedBrand.isConfigured) return const SizedBox.shrink();
+      return BalanceCard(title: l10n.activityUsageBalance, margin: margin);
     }
     Widget message(String text) => SheetGroup(
       margin: margin,
@@ -345,12 +268,16 @@ class SessionUsageSections extends StatelessWidget {
     super.key,
     required this.usage,
     this.pricing,
+    this.speed,
     this.sheet = false,
     this.margin = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
   });
 
   final SessionUsage usage;
   final TokenPricing? pricing;
+
+  /// This conversation's decoding speed, its figure only (`117`); null hides it.
+  final String? speed;
   final bool sheet;
   final EdgeInsets margin;
 
@@ -359,7 +286,7 @@ class SessionUsageSections extends StatelessWidget {
     final l10n = context.l10n;
     final sections = [
       (l10n.activityUsageContext, _ContextSection(usage: usage)),
-      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing)),
+      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing, speed: speed)),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -466,7 +393,7 @@ class _ContextSection extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
-                _Bar(fraction: fraction, color: contextTone(context, fraction)),
+                UsageBar(fraction: fraction, color: contextTone(context, fraction)),
                 if (breakdown.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -490,8 +417,8 @@ class _ContextSection extends StatelessWidget {
 }
 
 /// 6 高的细条;占用变化时平滑走到新位置。
-class _Bar extends StatelessWidget {
-  const _Bar({required this.fraction, required this.color});
+class UsageBar extends StatelessWidget {
+  const UsageBar({super.key, required this.fraction, required this.color});
 
   final double fraction;
   final Color color;
@@ -520,10 +447,11 @@ class _Bar extends StatelessWidget {
 }
 
 class _TokenSection extends StatelessWidget {
-  const _TokenSection({required this.usage, this.pricing});
+  const _TokenSection({required this.usage, this.pricing, this.speed});
 
   final SessionUsage usage;
   final TokenPricing? pricing;
+  final String? speed;
 
   @override
   Widget build(BuildContext context) {
@@ -559,6 +487,10 @@ class _TokenSection extends StatelessWidget {
               Expanded(
                 child: _Stat(label: l10n.activityCacheHit, value: hit == null ? '—' : formatPercent(hit)),
               ),
+              if (speed case final speed?)
+                Expanded(
+                  child: _Stat(label: l10n.hubSessionTokenSpeed, value: speed),
+                ),
             ],
           ),
           const SizedBox(height: 10),

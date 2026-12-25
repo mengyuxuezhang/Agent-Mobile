@@ -1,133 +1,133 @@
-// Everything 伙伴小屋 draws in Flutter on top of her: the top bar with her name and
-// what she's up to, her words, the input, and the first-run and failure screens.
-// All of it is built on the app's glass surfaces under a dark theme, because the
-// water behind is dark at every hour (companion_page.dart wraps it).
+// What 伙伴小屋 draws over her: her name and what she's up to, what she says, what the person
+// just said, short lines and offers over the input, and the first-run / arriving / failure
+// screens. All of it follows the room's own theme (CompanionAppearance).
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../companion/companion_tool_state.dart' show CompanionLiveThinking, CompanionLiveTool;
 import '../../l10n/l10n.dart';
 import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
+import '../../state/companion_appearance_state.dart';
+import '../common/edge_fade.dart';
+import '../common/fade_in.dart';
 import '../common/pressable.dart';
-import '../common/typing_indicator.dart';
+import '../common/smooth_size.dart';
+import '../common/text_scramble.dart';
+import '../common/text_shimmer.dart';
 import '../pets/pet_sprite.dart';
 import '../theme/app_icons.dart';
 import '../theme/glass.dart';
 import '../theme/motion.dart';
 import '../theme/semantic_colors.dart';
 import '../theme/surfaces.dart';
+import '../theme/typography.dart';
+import 'companion_backdrop.dart';
+import 'companion_keys.dart';
+import 'companion_live_process.dart';
+import 'companion_log_rows.dart' show CompanionEven, CompanionLogPane, CompanionYourWords;
+import 'companion_shore.dart';
+import 'companion_water.dart' show CompanionPondering;
 
-/// Screen edge to floating controls, and their height (polish-guide.md §1).
+/// Screen edge to floating controls (polish-guide.md §1).
 const companionEdge = 12.0;
-const _barHeight = 44.0;
 
-/// Deep water behind her words and the input: reply text has to stay readable
-/// over a white apron and a bright midday sky alike.
-GlassStyle companionDeepGlass(BuildContext context) =>
-    DshSurfaces.of(context)
-        .glass(GlassTier.sheet)
-        .copyWith(fill: const Color(0xC40E2740), fallbackFill: const Color(0xF20E2740), blurSigma: 22, saturation: 1.3);
+// Over her stage (companion_page.dart): every glass here sits in one BackdropGroup and shares
+// one backdrop read between them (`grouped: true`). They never overlap one another, so it
+// looks the same.
 
 /// What she's doing, for the line under her name.
 enum CompanionActivity { idle, listening, thinking, speaking, sleeping, away, snacking, playing, resting }
 
-class CompanionRoundButton extends StatelessWidget {
-  const CompanionRoundButton({super.key, required this.icon, required this.label, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    semanticLabel: label,
-    child: GlassSurface(
-      tier: GlassTier.chrome,
-      circle: true,
-      child: SizedBox.square(
-        dimension: _barHeight,
-        child: Icon(icon, size: 21, color: Theme.of(context).colorScheme.onSurface),
-      ),
-    ),
-  );
+/// What she's doing, in a word or two (her name plate, the full log's header).
+String companionActivityLabel(BuildContext context, CompanionActivity activity) {
+  final l10n = context.l10n;
+  return switch (activity) {
+    CompanionActivity.idle => l10n.companionStatusIdle,
+    CompanionActivity.listening => l10n.companionStatusListening,
+    CompanionActivity.thinking => l10n.companionStatusThinking,
+    CompanionActivity.speaking => l10n.companionStatusSpeaking,
+    CompanionActivity.sleeping => l10n.companionStatusSleeping,
+    CompanionActivity.away => l10n.companionStatusAway,
+    CompanionActivity.snacking => l10n.companionStatusSnacking,
+    CompanionActivity.playing => l10n.companionStatusPlaying,
+    CompanionActivity.resting => l10n.companionStatusResting,
+  };
 }
 
-/// Her name and what she's doing: the page's one quiet line of text.
+/// Her name and what she's doing, on one line: the words change in place.
+class CompanionHerName extends StatelessWidget {
+  const CompanionHerName({super.key, required this.name, this.doing, this.thinking = false});
+
+  final String name;
+  final String? doing;
+
+  /// Light runs over [doing] while she is at it.
+  final bool thinking;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 8,
+      children: [
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (doing case final doing?)
+          AppMotion.textScramble(context)
+              ? _CompanionScrambleStatus(text: doing, style: style, shimmer: thinking)
+              : CompanionChanging(
+                  value: doing,
+                  child: TextShimmer(doing, maxLines: 1, style: style, active: thinking),
+                ),
+      ],
+    );
+  }
+}
+
+/// Her name over her stage; a tap goes to how her room looks.
 class CompanionNamePlate extends StatelessWidget {
-  const CompanionNamePlate({super.key, required this.name, required this.activity});
+  const CompanionNamePlate({super.key, required this.name, required this.activity, this.status, this.onTap});
 
   final String name;
   final CompanionActivity activity;
 
+  /// Says more than [activity]'s word would (「去阿哲家串门了」).
+  final String? status;
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    final status = switch (activity) {
-      CompanionActivity.idle => l10n.companionStatusIdle,
-      CompanionActivity.listening => l10n.companionStatusListening,
-      CompanionActivity.thinking => l10n.companionStatusThinking,
-      CompanionActivity.speaking => l10n.companionStatusSpeaking,
-      CompanionActivity.sleeping => l10n.companionStatusSleeping,
-      CompanionActivity.away => l10n.companionStatusAway,
-      CompanionActivity.snacking => l10n.companionStatusSnacking,
-      CompanionActivity.playing => l10n.companionStatusPlaying,
-      CompanionActivity.resting => l10n.companionStatusResting,
-    };
-    final dot = switch (activity) {
-      CompanionActivity.thinking || CompanionActivity.speaking => theme.colorScheme.primary,
-      CompanionActivity.listening => const Color(0xFF7BE0B8),
-      CompanionActivity.sleeping || CompanionActivity.away => colors.textTertiary,
-      CompanionActivity.idle => const Color(0xFF9FD8F2),
-      CompanionActivity.snacking => const Color(0xFFF2D5AC),
-      CompanionActivity.playing => const Color(0xFFB4DFE8),
-      CompanionActivity.resting => const Color(0xFF6EB5A8),
-    };
-    return Semantics(
-      label: '$name，$status',
-      child: ExcludeSemantics(
-        child: GlassSurface(
-          tier: GlassTier.chrome,
-          stadium: true,
-          child: SizedBox(
-            height: _barHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  AnimatedContainer(
-                    duration: AppMotion.of(context, AppMotion.standard),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  AnimatedSwitcher(
-                    duration: AppMotion.of(context, AppMotion.standard),
-                    child: Text(
-                      status,
-                      key: ValueKey(activity),
-                      maxLines: 1,
-                      style: theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary),
-                    ),
-                  ),
-                ],
-              ),
+    final doing = status ?? companionActivityLabel(context, activity);
+    return Pressable(
+      onTap: onTap,
+      enabled: onTap != null,
+      semanticLabel: '$name，$doing',
+      child: GlassSurface(
+        tier: GlassTier.chrome,
+        grouped: true,
+        stadium: true,
+        child: SizedBox(
+          height: companionKeySize + 4,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 17),
+            child: Center(
+              widthFactor: 1,
+              child: CompanionHerName(name: name, doing: doing, thinking: activity == CompanionActivity.thinking),
             ),
           ),
         ),
@@ -136,105 +136,256 @@ class CompanionNamePlate extends StatelessWidget {
   }
 }
 
-/// Fades in and rises a little; every floating piece of text uses this.
-class _Rise extends StatelessWidget {
-  const _Rise({required this.child});
+/// The bar over her stage: back, her name, and the [keys] to what else there is. Both ends are as
+/// wide as the wider one, so that her name keeps to the middle.
+class CompanionTopBar extends StatelessWidget {
+  const CompanionTopBar({
+    super.key,
+    required this.ready,
+    required this.name,
+    required this.activity,
+    this.status,
+    required this.onBack,
+    required this.onName,
+    required this.keys,
+  });
 
-  final Widget? child;
+  /// She is there; until then there is only the way back.
+  final bool ready;
+  final String name;
+  final CompanionActivity activity;
+  final String? status;
+  final VoidCallback onBack;
+  final VoidCallback onName;
+  final List<Widget> keys;
 
   @override
   Widget build(BuildContext context) {
-    final duration = AppMotion.of(context, AppMotion.standard);
+    final back = CompanionKeys(
+      grouped: true,
+      children: [
+        CompanionKey(icon: AppIcons.back, label: MaterialLocalizations.of(context).backButtonTooltip, onTap: onBack),
+      ],
+    );
+    if (!ready) return Align(alignment: Alignment.centerLeft, child: back);
+    return Row(
+      spacing: 8,
+      children: [
+        SizedBox(
+          width: keys.length * companionKeySize + 4,
+          child: Align(alignment: Alignment.centerLeft, child: back),
+        ),
+        Expanded(
+          child: Center(
+            child: CompanionNamePlate(name: name, activity: activity, status: status, onTap: onName),
+          ),
+        ),
+        CompanionKeys(grouped: true, children: keys),
+      ],
+    );
+  }
+}
+
+/// 伙伴名牌开启字符解码（[AppMotion.textScramble]）时的状态词容器：
+/// 状态切换先做 0px 零抖动解码，进入思考态解码落定后再柔和接棒 [TextShimmer]，两者不叠播。
+class _CompanionScrambleStatus extends StatefulWidget {
+  const _CompanionScrambleStatus({required this.text, required this.style, required this.shimmer});
+
+  final String text;
+  final TextStyle? style;
+  final bool shimmer;
+
+  @override
+  State<_CompanionScrambleStatus> createState() => _CompanionScrambleStatusState();
+}
+
+class _CompanionScrambleStatusState extends State<_CompanionScrambleStatus> {
+  // TextScramble 默认 220ms / 35ms = 7 步 (245ms)，待解码完全落定后再接思考扫光。
+  static const _settleDelay = Duration(milliseconds: 260);
+
+  Timer? _timer;
+  bool _scrambling = false;
+  bool _pendingMountScramble = false;
+
+  @override
+  void didUpdateWidget(_CompanionScrambleStatus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text == widget.text) return;
+    _timer?.cancel();
+    _pendingMountScramble = true;
+    if (widget.shimmer) {
+      _scrambling = true;
+      _timer = Timer(_settleDelay, () {
+        if (!mounted) return;
+        setState(() {
+          _scrambling = false;
+          _pendingMountScramble = false;
+        });
+      });
+    } else {
+      _scrambling = false;
+      _timer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.shimmer && !_scrambling && AppMotion.textShimmer(context)) {
+      return TextShimmer(widget.text, maxLines: 1, style: widget.style, active: true);
+    }
+    return TextScramble(widget.text, maxLines: 1, style: widget.style, animateOnMount: _pendingMountScramble);
+  }
+}
+
+/// Fades in and rises softly; uses the fluid rise spring when fluid motion is enabled.
+class _Rise extends StatelessWidget {
+  const _Rise({required this.child, this.onFrame});
+
+  final Widget? child;
+  final VoidCallback? onFrame;
+
+  @override
+  Widget build(BuildContext context) {
+    final fluid = AppMotion.fluid(context);
+    final duration = AppMotion.of(context, fluid ? AppMotion.riseCurve.duration : AppMotion.standard);
+    final fadeDuration = AppMotion.of(context, AppMotion.standard);
+    final content = child ?? const SizedBox(key: ValueKey('nothing'), width: double.infinity);
+    // Avoid zero-duration AnimatedSize's RenderAnimatedSize performLayout assertion under reduced motion.
+    if (fadeDuration == Duration.zero) return content;
     return AnimatedSize(
-      duration: duration,
-      curve: AppMotion.std,
+      duration: fadeDuration,
+      curve: AppMotion.glide,
       alignment: Alignment.bottomCenter,
+      onEnd: onFrame,
       child: AnimatedSwitcher(
         duration: duration,
         switchInCurve: AppMotion.enter,
         switchOutCurve: AppMotion.exit,
         layoutBuilder: (current, previous) =>
             Stack(alignment: Alignment.bottomCenter, children: [...previous, ?current]),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(animation),
-            child: child,
-          ),
-        ),
-        child: child ?? const SizedBox(key: ValueKey('nothing'), width: double.infinity),
+        transitionBuilder: (child, animation) {
+          final opacity = CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0.0, 0.72, curve: AppMotion.enter),
+          );
+          final slide = fluid ? CurvedAnimation(parent: animation, curve: AppMotion.riseCurve) : animation;
+          final transition = FadeTransition(
+            opacity: opacity,
+            child: SlideTransition(
+              position: Tween(begin: Offset(0, fluid ? 0.12 : 0.06), end: Offset.zero).animate(slide),
+              child: child,
+            ),
+          );
+          if (onFrame == null) return transition;
+          return AnimatedBuilder(
+            animation: animation,
+            child: transition,
+            builder: (_, child) {
+              onFrame!();
+              return child!;
+            },
+          );
+        },
+        child: content,
       ),
     );
   }
 }
 
-/// What she says. Long replies scroll inside, newest at the bottom, and fade out
-/// at the top edge instead of being cut.
+/// What she says, on her stage: words on the water, no card round them. A tap on them or a pull
+/// past their top reads further back.
+///
+/// Must not depend on [L10n] directly so standalone tests without localization
+/// delegates can mount it safely.
 class CompanionSpeech extends StatelessWidget {
-  const CompanionSpeech({super.key, this.text, this.thinking = false, this.error = false, this.onPullBack});
+  const CompanionSpeech({
+    super.key,
+    this.text,
+    this.thinking = false,
+    this.error = false,
+    this.onPullBack,
+    this.textKey,
+    this.onFrame,
+    this.showProcess = false,
+    this.liveTool,
+    this.liveThinking,
+    this.onTapLiveTool,
+  });
 
   final String? text;
   final bool thinking;
   final bool error;
+  final Key? textKey;
 
-  /// Pulling down past the top of what she just said: read further back.
+  /// Whether what she is thinking and doing may show ([CompanionLiveProcess]); off by default,
+  /// so the stage stays quiet.
+  final bool showProcess;
+  final CompanionLiveTool? liveTool;
+  final CompanionLiveThinking? liveThinking;
+
+  /// Into the log, where it is all there.
+  final VoidCallback? onTapLiveTool;
+
+  /// Schedules a read after this frame's paint, including a scroll or fade.
+  final VoidCallback? onFrame;
+
+  /// Read further back.
   final VoidCallback? onPullBack;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = DshColors.of(context);
     final words = text;
-    Widget? bubble;
-    if (thinking && words == null) {
-      bubble = Align(
-        key: const ValueKey('thinking'),
+    final tool = showProcess ? liveTool : null;
+    final thought = showProcess && liveThinking != null && liveThinking!.text.trim().isNotEmpty ? liveThinking : null;
+    final doing = tool != null || thought != null;
+
+    Widget? shown;
+    if (thinking && words == null && !doing) {
+      shown = const Align(
+        key: ValueKey('thinking'),
         alignment: Alignment.centerLeft,
-        child: GlassSurface(
-          tier: GlassTier.card,
-          style: companionDeepGlass(context),
-          borderRadius: BorderRadius.circular(20),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          child: TypingIndicator(color: theme.colorScheme.onSurfaceVariant),
-        ),
+        child: Padding(padding: _inset, child: CompanionPondering()),
       );
     } else if (words != null) {
-      final maxHeight = MediaQuery.sizeOf(context).height * 0.26;
-      bubble = Semantics(
+      final color = error ? colors.danger : theme.colorScheme.onSurface;
+      shown = Semantics(
         key: const ValueKey('words'),
         liveRegion: true,
-        child: SizedBox(
-          width: double.infinity,
-          child: GlassSurface(
-            tier: GlassTier.card,
-            style: companionDeepGlass(context),
-            borderRadius: BorderRadius.circular(22),
-            padding: const EdgeInsets.fromLTRB(18, 13, 18, 14),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, 0.1, 1],
-                  colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
-                ).createShader(rect),
-                child: _PullBack(
-                  onPull: onPullBack,
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    // Even a short line can be pulled on.
-                    physics: onPullBack == null
-                        ? null
-                        : const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPullBack,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.max(56, MediaQuery.sizeOf(context).height * 0.26)),
+            child: EdgeFadeMask(
+              axis: Axis.vertical,
+              start: 1,
+              end: 0,
+              extent: 14,
+              child: _PullBack(
+                onPull: onPullBack,
+                onFrame: onFrame,
+                child: SingleChildScrollView(
+                  reverse: true,
+                  // Even a short line can be pulled on.
+                  physics: onPullBack == null
+                      ? null
+                      : const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+                  child: SizedBox(
+                    width: double.infinity,
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
+                      padding: _inset,
+                      child: _Said(
                         words,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          height: 1.5,
-                          color: error ? theme.colorScheme.error : theme.colorScheme.onSurface,
-                        ),
+                        key: textKey,
+                        style: AppType.chatBody(context, color: color),
                       ),
                     ),
                   ),
@@ -245,17 +396,65 @@ class CompanionSpeech extends StatelessWidget {
         ),
       );
     }
-    return _Rise(child: bubble);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SmoothSize(
+          duration: AppMotion.of(context, AppMotion.quick),
+          alignment: Alignment.bottomLeft,
+          child: doing
+              ? CompanionLiveProcess(
+                  tool: tool,
+                  thinking: thought?.text,
+                  thinkingStartedAt: thought?.startedAt,
+                  onTap: onTapLiveTool,
+                )
+              : const SizedBox.shrink(),
+        ),
+        _Rise(onFrame: onFrame, child: shown),
+      ],
+    );
+  }
+
+  static const _inset = EdgeInsets.fromLTRB(10, 14, 10, 6);
+}
+
+/// Her words on her stage, evened out unless they were seen coming: those stay where they came.
+class _Said extends StatefulWidget {
+  const _Said(this.words, {super.key, required this.style});
+
+  final String words;
+  final TextStyle style;
+
+  @override
+  State<_Said> createState() => _SaidState();
+}
+
+class _SaidState extends State<_Said> {
+  bool _grew = false;
+
+  @override
+  void didUpdateWidget(_Said old) {
+    super.didUpdateWidget(old);
+    if (widget.words != old.words) _grew = widget.words.startsWith(old.words);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Text(widget.words, style: widget.style);
+    return _grew ? words : CompanionEven(text: widget.words, style: widget.style, child: words);
   }
 }
 
 /// A finger dragging past the oldest end of a reversed scroll view, far enough
 /// to mean it: [onPull], once per drag.
 class _PullBack extends StatefulWidget {
-  const _PullBack({required this.onPull, required this.child});
+  const _PullBack({required this.onPull, required this.child, this.onFrame});
 
   final VoidCallback? onPull;
   final Widget child;
+  final VoidCallback? onFrame;
 
   @override
   State<_PullBack> createState() => _PullBackState();
@@ -267,6 +466,7 @@ class _PullBackState extends State<_PullBack> {
   bool _fired = false;
 
   bool _onNotification(ScrollNotification notification) {
+    if (notification.depth == 0) widget.onFrame?.call();
     final pull = widget.onPull;
     if (pull == null) return false;
     switch (notification) {
@@ -291,134 +491,106 @@ class _PullBackState extends State<_PullBack> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      NotificationListener<ScrollNotification>(onNotification: _onNotification, child: widget.child);
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (notification) {
+      if (notification.depth == 0) widget.onFrame?.call();
+      return false;
+    },
+    child: NotificationListener<ScrollNotification>(onNotification: _onNotification, child: widget.child),
+  );
 }
 
-/// What the person just said, until she starts answering.
+/// What the person just said, until she starts answering: up out of the input, looking as it
+/// will in the log.
 class CompanionMyLine extends StatelessWidget {
   const CompanionMyLine({super.key, this.text});
 
   final String? text;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final line = text;
-    return _Rise(
-      child: line == null
-          ? null
-          : Align(
-              key: ValueKey(line),
-              alignment: Alignment.centerRight,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.86),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      child: Text(
-                        line,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onPrimary),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
+  Widget build(BuildContext context) => _Rise(
+    child: switch (text) {
+      final line? => Padding(
+        key: ValueKey(line),
+        padding: const EdgeInsets.only(top: 6, bottom: 10),
+        child: CompanionYourWords(text: line, maxLines: 3),
+      ),
+      null => null,
+    },
+  );
 }
 
-/// A small pill floating over the input: a first-time hint, or something that
-/// needs the person elsewhere.
+/// A short line over the input: a first-time hint, or, with [onTap], a way to something she
+/// found or is at.
 class CompanionPill extends StatelessWidget {
-  const CompanionPill({super.key, required this.icon, required this.label, this.onTap, this.tone});
+  const CompanionPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.error = false,
+    this.lines = 1,
+  });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  final Color? tone;
+  final bool error;
+
+  /// How many lines [label] may take before it is cut short.
+  final int lines;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pill = GlassSurface(
-      tier: GlassTier.pill,
-      style: companionDeepGlass(context),
-      stadium: true,
-      padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: tone ?? theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge),
+    final scheme = theme.colorScheme;
+    final quiet = DshColors.of(context).textTertiary;
+    final color = error
+        ? DshColors.of(context).danger
+        : onTap == null
+        ? quiet
+        : scheme.onSurface;
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 7,
+      children: [
+        Icon(icon, size: 15, color: onTap == null ? color : scheme.primary),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
           ),
-        ],
-      ),
+        ),
+        if (onTap != null) Icon(AppIcons.disclosure, size: 13, color: quiet),
+      ],
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Center(
-        child: onTap == null ? pill : Pressable(onTap: onTap, child: pill),
-      ),
-    );
-  }
-}
-
-/// How well she knows the person: four small pearls, lit up to the step, and its name.
-class CompanionBondMeter extends StatelessWidget {
-  const CompanionBondMeter({super.key, required this.step, required this.label});
-
-  final int step;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    return Semantics(
-      label: label,
-      child: ExcludeSemantics(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary)),
-            const SizedBox(width: 8),
-            for (var i = 0; i < 4; i++)
-              Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: i <= step ? const Color(0xFFFF9DB5) : colors.textTertiary.withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-          ],
+    if (onTap == null) return Padding(padding: const EdgeInsets.fromLTRB(10, 5, 10, 8), child: line);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Pressable(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.1),
+              shape: const StadiumBorder(),
+            ),
+            child: Padding(padding: const EdgeInsets.fromLTRB(12, 7, 11, 7), child: line),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The seaweed green her cushion and the resting dot share.
+/// The seaweed her cushion is.
 const _seaweed = Color(0xFF6EB5A8);
 
-/// Her invitation to rest on the cushion, above the input (Pro C452 §6): a quiet
-/// card, never spoken, never announced, never focused. A thin line runs down
-/// while it waits; with a screen reader it waits until answered, and no line.
+/// Something she asks or offers, above the input (Pro C452 §6): the question, two answers, and
+/// where it leaves by itself, a line closing in until then.
 class CompanionInvite extends StatelessWidget {
   const CompanionInvite({
     super.key,
@@ -445,69 +617,69 @@ class CompanionInvite extends StatelessWidget {
   final Duration? remaining;
   final Duration total;
 
-  /// What the offer is about, at a glance; her cushion by default.
+  /// What it is about, at a glance.
   final Widget? mark;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final id = ticket;
     final left = remaining;
+    ButtonStyle key(Color ink, Color fill) => TextButton.styleFrom(
+      foregroundColor: ink,
+      backgroundColor: fill,
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 17),
+      minimumSize: const Size(0, 36),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     final card = id == null
         ? null
         : Padding(
             key: ValueKey('invite-$id'),
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(top: 8, bottom: 8),
             child: Semantics(
               container: true,
               explicitChildNodes: true,
-              child: GlassSurface(
-                tier: GlassTier.card,
-                style: companionDeepGlass(context),
-                borderRadius: BorderRadius.circular(22),
+              child: CompanionLogPane(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                      padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: ExcludeSemantics(child: mark ?? const CompanionCushionMark()),
+                          if (mark != null) ExcludeSemantics(child: mark),
+                          Expanded(
+                            child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5)),
                           ),
-                          const SizedBox(width: 11),
-                          Expanded(child: Text(text, style: theme.textTheme.bodyLarge?.copyWith(height: 1.45))),
                         ],
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 10, 8),
+                      padding: const EdgeInsets.fromLTRB(13, 10, 13, 12),
                       // Side by side while they fit, one above the other in large type.
                       child: OverflowBar(
                         alignment: MainAxisAlignment.end,
                         overflowAlignment: OverflowBarAlignment.end,
                         spacing: 6,
-                        overflowSpacing: 4,
+                        overflowSpacing: 6,
                         children: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: theme.colorScheme.onSurfaceVariant,
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                          Pressable(
+                            child: TextButton(
+                              style: key(scheme.onSurfaceVariant, Colors.transparent),
+                              onPressed: onDecline,
+                              child: Text(decline),
                             ),
-                            onPressed: onDecline,
-                            child: Text(decline),
                           ),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                          Pressable(
+                            child: TextButton(
+                              style: key(scheme.primary, scheme.primary.withValues(alpha: 0.12)),
+                              onPressed: onAccept,
+                              child: Text(accept),
                             ),
-                            onPressed: onAccept,
-                            child: Text(accept),
                           ),
                         ],
                       ),
@@ -543,9 +715,12 @@ class _Fuse extends StatelessWidget {
       child: Center(
         child: FractionallySizedBox(
           widthFactor: t,
-          child: Container(
-            height: 2,
-            decoration: BoxDecoration(color: _seaweed.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(1)),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+              shape: const StadiumBorder(),
+            ),
+            child: const SizedBox(height: 2),
           ),
         ),
       ),
@@ -558,7 +733,7 @@ class CompanionCushionMark extends StatelessWidget {
   const CompanionCushionMark({super.key});
 
   @override
-  Widget build(BuildContext context) => const CustomPaint(size: Size(26, 18), painter: _CushionPainter());
+  Widget build(BuildContext context) => const CustomPaint(size: Size(24, 17), painter: _CushionPainter());
 }
 
 class _CushionPainter extends CustomPainter {
@@ -600,200 +775,38 @@ class _CushionPainter extends CustomPainter {
   bool shouldRepaint(_CushionPainter oldDelegate) => false;
 }
 
-class CompanionComposer extends StatelessWidget {
-  const CompanionComposer({
-    super.key,
-    required this.input,
-    required this.focus,
-    required this.hint,
-    required this.running,
-    required this.busy,
-    required this.listening,
-    required this.voiceAvailable,
-    required this.onSend,
-    required this.onStop,
-    required this.onVoice,
-    this.onUserInput,
-  });
-
-  /// The person tapped into the field or typed: not text set by the page.
-  final VoidCallback? onUserInput;
-
-  final TextEditingController input;
-  final FocusNode focus;
-  final String hint;
-  final bool running;
-  final bool busy;
-  final bool listening;
-  final bool voiceAvailable;
-  final VoidCallback onSend;
-  final VoidCallback onStop;
-  final VoidCallback onVoice;
-
-  /// Round keys sit concentric in the capsule (polish-guide.md §1).
-  static const _keySize = 40.0;
-  static const _keyInset = 6.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    final hasText = input.text.trim().isNotEmpty;
-
-    final Widget key;
-    if (hasText) {
-      key = _ComposerKey(
-        key: const ValueKey('send'),
-        icon: AppIcons.send,
-        label: l10n.companionSend,
-        filled: true,
-        onTap: busy ? null : onSend,
-      );
-    } else if (running) {
-      key = _ComposerKey(
-        key: const ValueKey('stop'),
-        icon: AppIcons.stopGenerating,
-        label: l10n.companionStop,
-        filled: true,
-        onTap: onStop,
-      );
-    } else if (voiceAvailable) {
-      key = _ComposerKey(
-        key: ValueKey(listening ? 'listening' : 'voice'),
-        icon: listening ? AppIcons.stopGenerating : AppIcons.voice,
-        label: l10n.companionVoice,
-        filled: listening,
-        onTap: onVoice,
-      );
-    } else {
-      key = _ComposerKey(key: const ValueKey('idle'), icon: AppIcons.send, label: l10n.companionSend, filled: false);
-    }
-
-    return GlassSurface(
-      tier: GlassTier.chrome,
-      style: companionDeepGlass(context),
-      borderRadius: BorderRadius.circular(_keySize / 2 + _keyInset),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, _keyInset, _keyInset, _keyInset),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: _keySize),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextField(
-                    controller: input,
-                    focusNode: focus,
-                    onTap: onUserInput,
-                    onChanged: onUserInput == null ? null : (_) => onUserInput!(),
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.newline,
-                    style: theme.textTheme.bodyLarge,
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                      hintText: listening ? l10n.companionListening : hint,
-                      hintStyle: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            AnimatedSwitcher(
-              duration: AppMotion.of(context, AppMotion.quick),
-              switchInCurve: AppMotion.enter,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(scale: Tween(begin: 0.82, end: 1.0).animate(animation), child: child),
-              ),
-              child: key,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ComposerKey extends StatelessWidget {
-  const _ComposerKey({super.key, required this.icon, required this.label, required this.filled, this.onTap});
-
-  final IconData icon;
-  final String label;
-  final bool filled;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final enabled = onTap != null;
-    return Pressable(
-      onTap: onTap,
-      enabled: enabled,
-      semanticLabel: label,
-      child: Container(
-        width: CompanionComposer._keySize,
-        height: CompanionComposer._keySize,
-        decoration: BoxDecoration(
-          color: filled ? scheme.primary.withValues(alpha: enabled ? 1 : 0.5) : Colors.transparent,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: filled ? scheme.onPrimary : scheme.onSurfaceVariant.withValues(alpha: enabled ? 1 : 0.45),
-        ),
-      ),
-    );
-  }
-}
-
-/// The water, for screens without her: same colours as the stage at midday.
-class CompanionWater extends StatelessWidget {
-  const CompanionWater({super.key, required this.child});
+/// The room's backdrop for screens without her Live2D stage: now follows the
+/// user's [CompanionAppearance] instead of a fixed blue gradient.
+class CompanionWater extends ConsumerWidget {
+  const CompanionWater({super.key, required this.child, this.appearanceOverride});
 
   final Widget child;
+  final CompanionAppearance? appearanceOverride;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: RadialGradient(
-        center: Alignment(0, -1.25),
-        radius: 1.5,
-        colors: [Color(0xFF8ACBE0), Color(0xFF3E94BC), Color(0xFF1C5A8C), Color(0xFF0D2F55)],
-        stops: [0, 0.32, 0.66, 1],
-      ),
-    ),
-    child: child,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final CompanionAppearance appearance = appearanceOverride ?? ref.watch(companionAppearanceProvider);
+    return CompanionRoomBackdrop(appearance: appearance, child: child);
+  }
 }
 
 /// The little pixel whale girl the app already ships: on first run and when
 /// something failed, she stands in for the Live2D one.
 class CompanionPixelWhale extends ConsumerWidget {
-  const CompanionPixelWhale({super.key, this.state = PetStateName.idle, this.bodyHeight = 92});
+  const CompanionPixelWhale({super.key, this.state = PetStateName.idle});
 
   final PetStateName state;
 
   /// Roughly how tall she should be, in logical pixels.
-  final double bodyHeight;
+  static const _height = 92.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pack = ref.watch(petPackProvider('whale-girl')).value;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    if (pack == null) return SizedBox(height: bodyHeight);
+    if (pack == null) return const SizedBox(height: _height);
     // Whole device pixels per art pixel, or pixel art goes soft.
-    final k = math.max(1, (bodyHeight * dpr / pack.contentBox.height).round());
+    final k = math.max(1, (_height * dpr / pack.contentBox.height).round());
     final scale = k / dpr;
     return SizedBox(
       width: pack.canvas.width * scale,
@@ -810,8 +823,8 @@ class CompanionPixelWhale extends ConsumerWidget {
   }
 }
 
-/// First run, and the way back when she couldn't load: a picture, one sentence,
-/// one button.
+/// First run, and the way back when she couldn't load: the whale on the water, what this is, and
+/// the way in.
 class CompanionWelcome extends StatelessWidget {
   const CompanionWelcome({
     super.key,
@@ -824,6 +837,8 @@ class CompanionWelcome extends StatelessWidget {
     this.error,
     this.secondary,
     this.onSecondary,
+    this.tertiary,
+    this.onTertiary,
   });
 
   final String title;
@@ -835,120 +850,149 @@ class CompanionWelcome extends StatelessWidget {
   /// A quieter second way, under the button.
   final String? secondary;
   final VoidCallback? onSecondary;
+
+  /// One more way in under the others (创意工坊).
+  final String? tertiary;
+  final VoidCallback? onTertiary;
   final PetStateName state;
   final String? error;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
-    return CompanionWater(
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 72),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CompanionPixelWhale(state: state),
-                  const SizedBox(height: 28),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      height: 1.55,
-                      color: theme.colorScheme.onSurfaceVariant,
+    Widget quieter(String label, VoidCallback? onTap) => TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: scheme.onSurfaceVariant,
+        textStyle: theme.textTheme.labelLarge,
+        shape: const StadiumBorder(),
+      ),
+      onPressed: onTap,
+      child: Text(label),
+    );
+    return _Afloat(
+      state: state,
+      children: [
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(height: 1.6, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 26),
+          child: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.standard),
+            transitionBuilder: companionFade,
+            child: busy
+                ? const SizedBox(
+                    key: ValueKey('busy'),
+                    height: 50,
+                    child: Center(
+                      child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.2)),
                     ),
-                  ),
-                  const SizedBox(height: 28),
-                  AnimatedSwitcher(
-                    duration: AppMotion.of(context, AppMotion.standard),
-                    child: busy
-                        ? const SizedBox.square(
-                            key: ValueKey('busy'),
-                            dimension: 48,
-                            child: Center(
-                              child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.2)),
-                            ),
-                          )
-                        : SizedBox(
-                            key: const ValueKey('action'),
-                            height: 48,
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                shape: const StadiumBorder(),
-                                padding: const EdgeInsets.symmetric(horizontal: 28),
-                              ),
-                              onPressed: onAction,
-                              child: Text(action),
-                            ),
-                          ),
-                  ),
-                  if (secondary case final label? when !busy)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          foregroundColor: theme.colorScheme.onSurfaceVariant,
+                  )
+                : SizedBox(
+                    key: const ValueKey('action'),
+                    width: double.infinity,
+                    height: 50,
+                    child: Pressable(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          textStyle: theme.textTheme.titleSmall,
                           shape: const StadiumBorder(),
                         ),
-                        onPressed: onSecondary,
-                        child: Text(label),
+                        onPressed: onAction,
+                        child: Text(action),
                       ),
                     ),
-                  if (error != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      error!,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
-                    ),
-                  ] else
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                        context.l10n.companionPrivacyLine,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-                      ),
-                    ),
-                ],
-              ),
+                  ),
+          ),
+        ),
+        if (secondary case final label? when !busy)
+          Padding(padding: const EdgeInsets.only(top: 6), child: quieter(label, onSecondary)),
+        if (tertiary case final label? when !busy) quieter(label, onTertiary),
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Text(
+            error ?? context.l10n.companionPrivacyLine,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              height: 1.5,
+              color: error == null ? colors.textTertiary : colors.danger,
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
 
-/// While the stage loads: the same pixel whale, swimming over.
+/// The pixel whale up to her waist in the water, always at the same height, and what stands in the
+/// water under her.
+class _Afloat extends StatelessWidget {
+  const _Afloat({this.state = PetStateName.idle, required this.children});
+
+  final PetStateName state;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => CompanionWater(
+    child: Column(
+      children: [
+        Expanded(
+          flex: 11,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Transform.translate(
+              offset: const Offset(0, 20),
+              child: FadeSlideIn(child: CompanionPixelWhale(state: state)),
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 15,
+          child: CompanionShore(
+            child: Center(
+              heightFactor: 1,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(36, 10, 36, MediaQuery.paddingOf(context).bottom + 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Column(
+                    children: [
+                      for (final (index, child) in children.indexed) FadeSlideIn(index: index + 1, child: child),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// While the stage loads: she is on her way over the water.
 class CompanionArriving extends StatelessWidget {
   const CompanionArriving({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CompanionPixelWhale(bodyHeight: 64),
-          const SizedBox(height: 14),
-          Text(
-            context.l10n.companionArriving,
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-        ],
+  Widget build(BuildContext context) => _Afloat(
+    children: [
+      Text(
+        context.l10n.companionArriving,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
       ),
-    );
-  }
+    ],
+  );
 }

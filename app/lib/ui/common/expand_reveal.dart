@@ -2,6 +2,28 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 
+/// 带外投影的内容收展时的裁剪。沿内容的方框硬切会把投影也切成方的,圆角外面
+/// 露出一块灰底;这里左右和上方放开,下方随 [shown](0–1)放开,到 1 时和不裁剪
+/// 一样,换成不裁剪也不跳。
+///
+/// 下方放开的一段连内容本身也会露出来,是有意的:内容正在淡出,整个滑到下面那件
+/// 东西(输入条、下一行)背后,而不是被平着切掉半截。所以用它的内容,下面要有
+/// 后画的东西盖着,或者留有空白。
+class RevealClipper extends CustomClipper<Rect> {
+  const RevealClipper(this.shown);
+
+  final double shown;
+
+  /// 投影最远伸到哪里。
+  static const reach = 40.0;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-reach, -reach, size.width + reach, size.height + reach * shown);
+
+  @override
+  bool shouldReclip(RevealClipper old) => old.shown != shown;
+}
+
 /// 展开 / 收起:**高度从上往下长 + 内容淡入**,收起时内容先淡出、高度再收。
 ///
 /// 和 `AnimatedSize` + 条件子树的区别:收起的整个过程里内容一直在,高度
@@ -16,6 +38,7 @@ class ExpandReveal extends StatefulWidget {
     required this.child,
     this.duration = AppMotion.collapse,
     this.curve = AppMotion.collapseCurve,
+    this.clipWhenOpen = true,
   });
 
   final bool open;
@@ -24,6 +47,9 @@ class ExpandReveal extends StatefulWidget {
 
   /// 高度的缓动;要和别处同时动的东西(比如输入条上的胶囊)同步时换掉。
   final Curve curve;
+
+  /// 带外投影的控件设为 false:收展期间按 [RevealClipper] 裁,完全展开后不裁。
+  final bool clipWhenOpen;
 
   @override
   State<ExpandReveal> createState() => _ExpandRevealState();
@@ -87,7 +113,20 @@ class _ExpandRevealState extends State<ExpandReveal> with SingleTickerProviderSt
         if (constraints.hasBoundedWidth) {
           child = SizedBox(width: constraints.maxWidth, child: child);
         }
-        return SizeTransition(sizeFactor: _size, alignment: AlignmentDirectional.topStart, child: child);
+        if (widget.clipWhenOpen) {
+          return SizeTransition(sizeFactor: _size, alignment: AlignmentDirectional.topStart, child: child);
+        }
+        // SizeTransition keeps its rectangular clip even at full height. Keep
+        // the child mounted and switch only the clip, not the widget tree.
+        return AnimatedBuilder(
+          animation: _size,
+          builder: (context, child) => ClipRect(
+            clipper: RevealClipper(_size.value),
+            clipBehavior: _size.isCompleted ? Clip.none : Clip.hardEdge,
+            child: Align(alignment: AlignmentDirectional.topStart, heightFactor: _size.value, child: child),
+          ),
+          child: child,
+        );
       },
     );
   }

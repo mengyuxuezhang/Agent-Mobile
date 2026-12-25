@@ -6,6 +6,11 @@ import 'brand.dart';
 
 typedef JsonObject = Map<String, dynamic>;
 
+// The capability belongs to one successful catalog response. Never inherit
+// it from another account, a previous connection or user-supplied JSON.
+const _sessionHint = '_managedSessionHint';
+bool supportsModelSessionHint(JsonObject catalog) => catalog[_sessionHint] == true;
+
 class ManagedApiError implements Exception {
   const ManagedApiError(this.status, [this.message]);
   final int status;
@@ -112,6 +117,14 @@ class ManagedClient {
     if (envelope is! JsonObject || envelope['success'] != true || envelope['data'] is! JsonObject) {
       throw const FormatException('Invalid API response');
     }
-    return envelope['data'] as JsonObject;
+    final data = envelope['data'] as JsonObject;
+    if (route == 'client/model/models') {
+      data.remove(_sessionHint);
+      final project = ManagedBrand.projectId;
+      if (project.isNotEmpty && response.headers['x-agent-model-session'] == 'am1/$project') {
+        data[_sessionHint] = true;
+      }
+    }
+    return data;
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../managed/account_page.dart';
 import '../../managed/brand.dart';
@@ -525,6 +526,7 @@ Future<void> manageApiKey(BuildContext context, WidgetRef ref) async {
         ),
       );
       if (ok != true) return;
+      Feel.thud();
       try {
         await ref.read(settingsProvider.notifier).setApiKey('');
       } catch (e) {

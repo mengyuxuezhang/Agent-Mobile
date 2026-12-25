@@ -4,7 +4,7 @@
 
 Agent Mobile is the Android client for Agent Desktop. Sign in with the same account to share your membership, credits, and official models across both apps under the same brand. Once paired, switch to your computer from the chat sidebar to resume a desktop conversation or start a new task.
 
-[Download DreamYu Agent for Android](https://agent.mengyulab.cn/api/client/android-download/mengyu-agent/file) · [Quick start](#quick-start) · [Development and builds (Chinese)](docs/AGENT_MOBILE.md) · [简体中文](README.md)
+[Download DreamYu Agent for Android](https://agent.tuij.cn/api/client/android-download/okpa/file) · [Quick start](#quick-start) · [Development and builds (Chinese)](docs/AGENT_MOBILE.md) · [简体中文](README.md)
 
 ## Features
 
@@ -21,7 +21,7 @@ Agent Mobile is the Android client for Agent Desktop. Sign in with the same acco
 
 ## Quick start
 
-1. Install the Android app from the [DreamYu download page](https://agent.mengyulab.cn/api/client/android-download/mengyu-agent/file) and sign in with the account you use on Agent Desktop. Start chatting once your models have synced.
+1. Install the Android app from the [DreamYu download page](https://agent.tuij.cn/api/client/android-download/okpa/file) and sign in with the account you use on Agent Desktop. Start chatting once your models have synced.
 2. To resume work on your computer, open the mobile entry in the Agent Desktop sidebar and enable remote collaboration. On your phone, scan the QR code shown on your computer or enter the pairing code.
 3. Switch to the paired computer from the mobile chat sidebar, then open a past conversation or start a new one. Keep Agent Desktop online while connected.
 

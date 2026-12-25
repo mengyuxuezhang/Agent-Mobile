@@ -4,7 +4,7 @@
 
 Agent Mobile 是 Agent Desktop 的 Android 客户端。使用同一品牌账号登录，手机和电脑即可共享会员、积分与官方模型。配对后，从聊天侧栏切换到电脑，就能接续桌面会话或新建任务。
 
-[下载梦羽 Agent Android 版](https://agent.mengyulab.cn/api/client/android-download/mengyu-agent/file) · [快速上手](#快速上手) · [开发与构建](docs/AGENT_MOBILE.md) · [English](README.en.md)
+[下载梦羽 Agent Android 版](https://agent.tuij.cn/api/client/android-download/okpa/file) · [快速上手](#快速上手) · [开发与构建](docs/AGENT_MOBILE.md) · [English](README.en.md)
 
 ## 功能亮点
 
@@ -21,7 +21,7 @@ Agent Mobile 是 Agent Desktop 的 Android 客户端。使用同一品牌账号�
 
 ## 快速上手
 
-1. 从[品牌下载页](https://agent.mengyulab.cn/api/client/android-download/mengyu-agent/file)安装 Android 版，使用和桌面端相同的品牌账号登录。模型同步后即可在手机上开始对话。
+1. 从[品牌下载页](https://agent.tuij.cn/api/client/android-download/okpa/file)安装 Android 版，使用和桌面端相同的品牌账号登录。模型同步后即可在手机上开始对话。
 2. 要继续电脑上的工作，在 Agent Desktop 左侧栏打开「手机端」，开启远程协作。在手机上扫描电脑显示的二维码或输入配对码。
 3. 从手机聊天侧栏切换到已配对的电脑，打开历史会话或新建会话。远程使用时请保持桌面客户端在线。
 

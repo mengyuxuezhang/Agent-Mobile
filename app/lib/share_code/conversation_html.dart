@@ -21,9 +21,10 @@ String conversationHtml(String fileText, {required String title}) {
       .replaceAll('&', r'\u0026')
       .replaceAll('\u2028', r'\u2028')
       .replaceAll('\u2029', r'\u2029');
-  return replayViewerPage
-      .replaceFirst('__DSHGO_TITLE__', '${_escape(title)} · ${_escape(AppInfo.name)}')
-      .replaceFirst('__DSHGO_DATA__', data);
+  return replayViewerPage.replaceAllMapped(
+    RegExp('__DSHGO_(TITLE|DATA)__'),
+    (match) => match[1] == 'TITLE' ? '${_escape(title)} · ${_escape(AppInfo.name)}' : data,
+  );
 }
 
 String _escape(String text) =>

@@ -1,5 +1,11 @@
+# The Android runtime is built on Linux, including from Windows Git archives.
+runtime/** text=auto eol=lf
+*.sh text eol=lf
+
 # Nested patches are applied to upstream sources byte for byte; never convert their line endings.
 tooling/ios/phone-self-runner/*.patch -text
+runtime/tawcroot/*.diff -text
+runtime/ohos/process/regex-src/*.diff -text
 
 # Flutter regenerates these files with native line endings during APK builds.
 app/lib/l10n/gen/*.dart text eol=lf

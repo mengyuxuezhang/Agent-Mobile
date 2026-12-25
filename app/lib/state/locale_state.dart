@@ -1,20 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
+import 'notify_state.dart';
 
 /// 设置 → 语言.
 enum AppLanguage {
   system,
   zh,
-  en;
+  en,
+  ja,
+  ru,
+  es,
+  ko;
 
   /// The fixed locale, or null to follow the system languages.
   Locale? get locale => switch (this) {
     AppLanguage.system => null,
     AppLanguage.zh => AppLocale.zhCN,
     AppLanguage.en => AppLocale.en,
+    AppLanguage.ja => AppLocale.ja,
+    AppLanguage.ru => AppLocale.ru,
+    AppLanguage.es => AppLocale.es,
+    AppLanguage.ko => AppLocale.ko,
   };
 
   static AppLanguage parse(String? v) =>
@@ -49,6 +60,10 @@ class AppLanguageController extends Notifier<AppLanguage> {
     state = language;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(prefsKey, language.name);
+    // Android re-registers the notification channels (including `dsh-live`) under the new language.
+    final channel = ref.read(notifyChannelProvider);
+    unawaited(channel.status());
+    unawaited(channel.refreshChannels(locale: language.locale?.languageCode));
   }
 }
 

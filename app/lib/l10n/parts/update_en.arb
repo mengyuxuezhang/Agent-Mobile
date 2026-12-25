@@ -42,7 +42,7 @@
   "updatePackageCorrupt": "Package is damaged",
   "updatePackageCorruptMessage": "It was deleted. Download it again.",
   "updateInstallBlocked": "Installation blocked",
-  "updateInstallBlockedMessage": "Allow installation in the system prompt. If the system blocks it outright (Xiaomi and others), try Shizuku or on-device ADB under Installation route; that needs no new signature.",
+  "updateInstallBlockedMessage": "Allow installation in the system prompt. If blocked outright (e.g., Xiaomi), try Shizuku or on-device ADB under “Installation route”—no re-signing needed.",
   "updateInstallIncomplete": "Installation incomplete",
   "updateInstallIncompleteMessage": "Try again, or download from the release page.",
   "updateBrowserOpenFailed": "Couldn’t open your browser. Visit {host}{path} manually.",
@@ -82,5 +82,8 @@
   "updateOpenPermissionSettings": "Turn on",
   "updateNoAbiPackage": "No {abi} package for this release yet. Check the release page.",
   "updateNoPackage": "No package for this release yet. Check the release page.",
-  "updateDownloadingPercent": "Downloading {percent}%"
+  "updateDownloadingPercent": "Downloading {percent}%",
+  "updateDesktopInstallRestart": "Install & restart",
+  "updateDesktopInstallingNote": "Launching the installer. The app will close and reopen automatically once updated.",
+  "updateDesktopOpenInstaller": "Open installer manually"
 }

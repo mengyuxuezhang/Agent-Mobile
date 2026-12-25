@@ -63,16 +63,26 @@ class PerchRegistry extends ChangeNotifier {
 
   void _remove(PetPerchState p) {
     _perches.remove(p);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
-  void _changed() => notifyListeners();
+  bool _disposed = false;
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Called by perches, avoids, or the stage when layout/paint geometry changes,
+  /// waking the pet layer's post-frame poll without keeping an infinite per-frame loop.
+  void notifyGeometryChanged() {
+    if (!_disposed) notifyListeners();
+  }
 
   /// The live perches with a box on screen, in [stage]'s coordinates.
   List<PerchSpot> spots(RenderBox stage) => [
     for (final p in _perches)
       if (p.widget.active)
-        if (p.rectIn(stage) case final rect? when rect.height >= 1 && rect.width >= 1) PerchSpot(p, rect),
+        if (p.rectIn(stage) case final rect?) PerchSpot(p, rect),
   ];
 
   /// Areas the pet steps aside from (the jump-to-bottom key).
@@ -86,6 +96,7 @@ class PerchRegistry extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     occupied.dispose();
     leading.dispose();
     super.dispose();
@@ -105,9 +116,11 @@ class PetPerchScope extends InheritedWidget {
   bool updateShouldNotify(PetPerchScope old) => old.registry != registry;
 }
 
-Rect? _rectOf(BuildContext context, RenderBox stage) {
+Rect? _rectOf(BuildContext context, RenderBox stage, {double minSide = 0}) {
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.attached || !box.hasSize || !stage.attached) return null;
+  // Checked before the walk to the stage: a collapsed banner is no perch.
+  if (box.size.shortestSide < minSide) return null;
   try {
     final topLeft = box.localToGlobal(Offset.zero, ancestor: stage);
     return topLeft & box.size;
@@ -133,7 +146,8 @@ class PetPerchState extends State<PetPerch> {
   final link = LayerLink();
   PerchRegistry? _registry;
 
-  Rect? rectIn(RenderBox stage) => _rectOf(context, stage);
+  /// At least 1dp each way to stand on.
+  Rect? rectIn(RenderBox stage) => _rectOf(context, stage, minSide: 1);
 
   @override
   void didChangeDependencies() {
@@ -163,7 +177,8 @@ class PetPerchState extends State<PetPerch> {
     if (registry == null) return widget.child;
     return ValueListenableBuilder<bool>(
       valueListenable: registry.leading,
-      builder: (context, leading, child) => _PetLeader(link: link, active: leading, child: child),
+      builder: (context, leading, child) =>
+          _PetLeader(link: link, active: leading, onGeometryChanged: registry.notifyGeometryChanged, child: child),
       child: widget.child,
     );
   }
@@ -172,22 +187,24 @@ class PetPerchState extends State<PetPerch> {
 /// [CompositedTransformTarget] that leads only while [active]: off, it is a
 /// plain pass-through (no layer), and the tree never changes shape.
 class _PetLeader extends SingleChildRenderObjectWidget {
-  const _PetLeader({required this.link, required this.active, super.child});
+  const _PetLeader({required this.link, required this.active, required this.onGeometryChanged, super.child});
 
   final LayerLink link;
   final bool active;
+  final VoidCallback onGeometryChanged;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPetLeader(link, active);
+  RenderObject createRenderObject(BuildContext context) => _RenderPetLeader(link, active, onGeometryChanged);
 
   @override
   void updateRenderObject(BuildContext context, _RenderPetLeader renderObject) => renderObject
     ..link = link
-    ..active = active;
+    ..active = active
+    ..onGeometryChanged = onGeometryChanged;
 }
 
 class _RenderPetLeader extends RenderProxyBox {
-  _RenderPetLeader(this._link, this._active);
+  _RenderPetLeader(this._link, this._active, this.onGeometryChanged);
 
   LayerLink _link;
   set link(LayerLink value) {
@@ -204,6 +221,10 @@ class _RenderPetLeader extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  VoidCallback onGeometryChanged;
+  Size? _lastSize;
+  Offset? _lastOffset;
+
   @override
   bool get alwaysNeedsCompositing => _active;
 
@@ -211,10 +232,18 @@ class _RenderPetLeader extends RenderProxyBox {
   void performLayout() {
     super.performLayout();
     _link.leaderSize = size;
+    if (_lastSize != size) {
+      _lastSize = size;
+      onGeometryChanged();
+    }
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (_lastOffset != offset) {
+      _lastOffset = offset;
+      onGeometryChanged();
+    }
     if (!_active) {
       layer = null;
       super.paint(context, offset);

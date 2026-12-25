@@ -307,6 +307,12 @@ void main() {
       ),
       isNull,
     );
+    final fits = '🙂' * (petApprovalMax - 'bash {"command":""}'.length);
+    String? bash(String command) =>
+        petApprovalText(request, ToolCallPart(id: 'call-1', name: 'bash', arguments: '{"command":"$command"}'));
+    expect(bash(fits), 'bash {"command":"$fits"}');
+    expect(bash('$fits🙂'), isNull);
+    expect(bash('run\u202e'), isNull);
     const phone = ApprovalRequest(eventId: 'p', sessionId: 's', toolName: 'phone_click', callId: 'p');
     expect(petApprovalText(phone, const ToolCallPart(id: 'p', name: 'phone_click', arguments: '{"x":1}')), isNull);
   });
@@ -381,5 +387,51 @@ void main() {
     expect(NotifyAction.fromMap(payload)?.decision, ApprovalDecision.allowOnce);
     expect(NotifyAction.fromMap({...payload, 'decision': 'next'}), isNull);
     expect(NotifyAction.fromMap({...payload, 'eventId': ''}), isNull);
+  });
+
+  test('native action parser accepts Wire Contract B live activity approval payloads', () {
+    final allow = NotifyAction.fromMap({
+      'kind': 'approval',
+      'host': remoteHost.encode(),
+      'sessionId': 'r1',
+      'requestId': 'approval-1',
+      'decision': 'allowed-once',
+    })!;
+    expect(allow.host, remoteHost);
+    expect(allow.sessionId, 'r1');
+    expect(allow.group, notifyGroup(remoteHost, 'r1'));
+    expect(allow.key, 'approval-1');
+    expect(allow.eventId, 'approval-1');
+    expect(allow.decision, ApprovalDecision.allowOnce);
+
+    final reject = NotifyAction.fromMap({
+      'kind': 'approval',
+      'host': remoteHost.encode(),
+      'sessionId': 'r1',
+      'requestId': 'approval-1',
+      'decision': 'rejected',
+    })!;
+    expect(reject.decision, ApprovalDecision.reject);
+
+    expect(
+      NotifyAction.fromMap({
+        'kind': 'approval',
+        'host': remoteHost.encode(),
+        'requestId': 'approval-1',
+        'decision': 'allowed-once',
+      }),
+      isNull,
+      reason: 'needs group or sessionId',
+    );
+    expect(
+      NotifyAction.fromMap({
+        'kind': 'approval',
+        'host': remoteHost.encode(),
+        'sessionId': 'r1',
+        'requestId': '',
+        'decision': 'allowed-once',
+      }),
+      isNull,
+    );
   });
 }

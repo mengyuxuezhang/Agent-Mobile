@@ -54,7 +54,7 @@
   "phoneUnlockSecretsRisk2": "可能完成你并不想要的付款或转账",
   "phoneUnlockOwnAppCan1": "在 本应用 里点按和输入，包括修改设置",
   "phoneUnlockOwnAppCan2": "读取 本应用 界面上的对话和设置",
-  "phoneUnlockOwnAppRisk1": "恶意指令可能诱导 AI 批准它自己发起的操作，或关掉确认",
+  "phoneUnlockOwnAppRisk1": "这些界面里的文字可能夹带误导 AI 的指令",
   "phoneUnlockOwnAppRisk2": "这些界面上的内容会发给模型",
   "phoneUnlockDisclaimer1": "开启后，AI 可以在无人确认的情况下执行上述操作。",
   "phoneUnlockDisclaimer2": "AI 可能被网页、消息或文件中的内容误导。",

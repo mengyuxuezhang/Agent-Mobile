@@ -1,6 +1,5 @@
 package io.github.ccch1mneyyy.dsh_app.icons
 
-import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import org.junit.Assert.*
 import org.junit.Test
 import org.w3c.dom.Element
@@ -56,37 +55,29 @@ class LauncherManifestTest {
         assertTrue(mainActivity.children("meta-data").any { it.getAttribute("android:name") == "flutter_deeplinking_enabled" })
     }
 
-    @Test fun thePhoneShowsTheAppAsDshGo() {
+    @Test fun launcherUsesTheManagedNameAndPackage() {
         val app = manifest().children("application").single()
-        assertEquals("DSH Go", app.getAttribute("android:label"))
-        // Notification titles say the same name.
-        assertEquals(app.getAttribute("android:label"), AppStrings.APP_NAME)
+        assertEquals("\${agentAppName}", app.getAttribute("android:label"))
+        val gradle = File("build.gradle.kts").readText()
+        assertTrue(gradle.contains("manifestPlaceholders[\"agentAppName\"] = flutterDefines[\"AGENT_APP_NAME\"]"))
+        assertTrue(gradle.contains("applicationId = flutterDefines[\"AGENT_ANDROID_APPLICATION_ID\"]"))
         // Launcher entries, Recents and the share sheet all take the application's label.
         for (element in app.children("activity") + app.children("activity-alias")) {
             assertEquals(element.getAttribute("android:name"), "", element.getAttribute("android:label"))
         }
     }
 
-    @Test fun everyAliasIconShipsAllLayersAndDensities() {
+    @Test fun everyAliasHasNeutralVectorIconsForManagedBuilds() {
         val app = manifest().children("application").single()
         for (element in app.children("activity-alias")) {
             val icon = element.getAttribute("android:icon").removePrefix("@mipmap/")
             assertEquals("@mipmap/${icon}_round", element.getAttribute("android:roundIcon"))
             for (name in listOf(icon, "${icon}_round")) {
-                val adaptive = File(main, "res/mipmap-anydpi-v26/$name.xml").readText()
-                val layers = Regex("<(background|foreground|monochrome) android:drawable=\"@(\\w+)/(\\w+)\"")
-                    .findAll(adaptive).associate { it.groupValues[1] to (it.groupValues[2] to it.groupValues[3]) }
-                assertEquals(name, setOf("background", "foreground", "monochrome"), layers.keys)
-                for ((type, res) in layers.values) {
-                    if (type == "drawable") assertTrue(res, File(main, "res/drawable/$res.xml").exists())
-                    else for (d in DENSITIES) assertTrue("$d/$res", File(main, "res/mipmap-$d/$res.png").exists())
-                }
-                for (d in DENSITIES) assertTrue("$d/$name", File(main, "res/mipmap-$d/$name.png").exists())
+                val file = File(main, "res/mipmap-anydpi/$name.xml")
+                val vector = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+                assertEquals(name, "vector", vector.tagName)
+                assertTrue(name, vector.children("path").isNotEmpty())
             }
         }
-    }
-
-    private companion object {
-        val DENSITIES = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
     }
 }

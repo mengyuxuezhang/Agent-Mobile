@@ -174,6 +174,7 @@ class ManagedSession {
       http.Client(),
       endpoint: ManagedBrand.api.resolve('client/model/v1/chat/completions'),
       projectId: ManagedBrand.projectId,
+      sessionHint: supportsModelSessionHint(catalog),
       token: accountToken,
       allowedModels: models.map((model) => model.id).toSet(),
       onSessionRejected: () => rejectToken(accountToken),
@@ -312,7 +313,11 @@ List<_ManagedModelEntry> _managedModelEntries(JsonObject catalog) {
           name: model['name'] is String ? model['name'] as String : null,
           contextWindow: rawContext != null && rawContext > 0 ? rawContext : null,
           input: vision ? const ['text', 'image'] : const ['text'],
-          extra: {'reasoningEfforts': levels.keys.any((level) => level != 'off') ? levels : false},
+          extra: {
+            'reasoningEfforts': levels.keys.any((level) => level != 'off') ? levels : false,
+            // r17 can pass the actual engine conversation to our loopback gateway.
+            if (supportsModelSessionHint(catalog)) 'compat': const {'promptCacheKeyMode': 'enabled'},
+          },
         ),
       ),
     );

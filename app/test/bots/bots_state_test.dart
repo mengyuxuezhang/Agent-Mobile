@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/bots_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -408,6 +409,9 @@ void main() {
       expect(activeBotMention(at('mail a@b')), isNull);
       expect(activeBotMention(at('@Writer 你好')), isNull);
       expect(activeBotMention(at('@Writer 你好', 4)), (start: 0, query: 'Wri'));
+      final limit = List.filled(20, '😀').join();
+      expect(activeBotMention(at(' @$limit')), (start: 1, query: limit));
+      expect(activeBotMention(at(' @${limit}x')), isNull);
     });
 
     test('the mention picker writes @Name and lists the admin first', () {
@@ -461,6 +465,18 @@ void main() {
         const DsBotNotice(seq: 1, kind: 'done', botId: 'b2', name: 'Writer', roomId: 'r1', title: '发布会'),
       );
       expect((post.title, post.text, post.publicText), ('发布会', 'Writer 完成了工作', 'Bot 有新消息'));
+    });
+
+    test('compactCount formats non-Chinese locales without leaking Chinese units', () {
+      addTearDown(() => AppLocale.use(AppLocale.zhCN));
+      AppLocale.use(AppLocale.en);
+      expect(compactCount(12345), '12.3K');
+      for (final locale in const [AppLocale.ja, AppLocale.ru, AppLocale.es, AppLocale.ko]) {
+        AppLocale.use(locale);
+        final formatted = compactCount(12345);
+        expect(formatted, isNotEmpty, reason: '$locale');
+        expect(formatted, isNot('1.2 万'), reason: '$locale');
+      }
     });
   });
 }

@@ -26,6 +26,24 @@ import '../theme/theme.dart';
 import 'provider_model_page.dart';
 import 'provider_widgets.dart';
 
+/// What a model added here starts as: most current models take images and
+/// think. 模型设置 keeps both editable per model.
+const List<String> _newModelInput = ['text', 'image'];
+const Map<String, String?> _newModelEfforts = {'off': null, 'low': 'low', 'medium': 'medium', 'high': 'high'};
+
+/// [spec] with the defaults above for what it leaves unsaid (an endpoint's
+/// own input list wins).
+ProviderModelSpec _withModelDefaults(ProviderModelSpec spec) => ProviderModelSpec(
+  id: spec.id,
+  name: spec.name,
+  contextWindow: spec.contextWindow,
+  maxTokens: spec.maxTokens,
+  input: (spec.input?.isEmpty ?? true) ? _newModelInput : spec.input!,
+  extra: spec.extra.containsKey('reasoningEfforts')
+      ? spec.extra
+      : {...spec.extra, 'reasoningEfforts': _newModelEfforts},
+);
+
 /// Protocol choices, in the adapter's order. 「兼容」 lives in the field label
 /// so all three labels fit one capsule without shrinking.
 const _protocols = [
@@ -260,7 +278,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
       final picked = await showModelPicker(context, candidates: result.models, added: {for (final m in _models) m.id});
       if (picked == null || picked.isEmpty || !isCurrent()) return;
       setState(() {
-        _models = [..._models, for (final m in picked) m.toSpec()];
+        _models = [..._models, for (final m in picked) _withModelDefaults(m.toSpec())];
         _errors = {..._errors}..remove(_F.models);
       });
     } catch (error) {
@@ -277,7 +295,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     );
     if (id == null || !mounted) return;
     setState(() {
-      _models = [..._models, ProviderModelSpec(id: id)];
+      _models = [..._models, _withModelDefaults(ProviderModelSpec(id: id))];
       _errors = {..._errors}..remove(_F.models);
     });
   }
@@ -332,7 +350,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
             baseUrl: draft.baseUrl,
             models: draft.models,
             headers: draft.headers ?? _editing?.headers ?? const {},
-            apiKeyEnv: deriveProviderKeyRef(id),
+            apiKeyEnv: _editing?.keyRef ?? deriveProviderKeyRef(id),
           );
         }
       });
@@ -456,7 +474,12 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
                 SettingsTile(
                   key: _fieldKeys[_F.headers],
                   title: l10n.engineProviderHeaders,
-                  trailing: Icon(_headersOpen ? AppIcons.collapse : AppIcons.expand, size: 18),
+                  trailing: AnimatedRotation(
+                    turns: _headersOpen ? 0.5 : 0,
+                    duration: AppMotion.of(context, AppMotion.collapse),
+                    curve: AppMotion.collapseCurve,
+                    child: const Icon(AppIcons.expand, size: 18),
+                  ),
                   onTap: () => setState(() => _headersOpen = !_headersOpen),
                 ),
                 ExpandReveal(
@@ -761,18 +784,26 @@ Future<List<DiscoveredModel>?> showModelPicker(
   BuildContext context, {
   required List<DiscoveredModel> candidates,
   required Set<String> added,
+  Set<String>? picked,
+  String Function(int count)? confirmLabel,
 }) => showAppSheet<List<DiscoveredModel>>(
   context,
   dismissal: SheetDismissal.button,
   isScrollControlled: true,
-  builder: (_) => ModelPickerSheet(candidates: candidates, added: added),
+  builder: (_) => ModelPickerSheet(candidates: candidates, added: added, picked: picked, confirmLabel: confirmLabel),
 );
 
 class ModelPickerSheet extends StatefulWidget {
-  const ModelPickerSheet({super.key, required this.candidates, required this.added});
+  const ModelPickerSheet({super.key, required this.candidates, required this.added, this.picked, this.confirmLabel});
 
   final List<DiscoveredModel> candidates;
   final Set<String> added;
+
+  /// What starts ticked; null ticks a short list whole and a long one not at all.
+  final Set<String>? picked;
+
+  /// The button's words for a choice of this many; null says they are being added.
+  final String Function(int count)? confirmLabel;
 
   /// Up to this many start ticked; more get a search field.
   static const shortList = 8;
@@ -782,7 +813,9 @@ class ModelPickerSheet extends StatefulWidget {
 }
 
 class _ModelPickerSheetState extends State<ModelPickerSheet> {
-  late final Set<String> _picked = widget.candidates.length <= ModelPickerSheet.shortList
+  late final Set<String> _picked = widget.picked != null
+      ? {...widget.picked!}
+      : widget.candidates.length <= ModelPickerSheet.shortList
       ? {
           for (final m in widget.candidates)
             if (!widget.added.contains(m.id)) m.id,
@@ -890,7 +923,11 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
                         for (final m in widget.candidates)
                           if (_picked.contains(m.id)) m,
                       ]),
-                child: Text(_picked.isEmpty ? l10n.commonAdd : l10n.engineProviderAddModels(_picked.length)),
+                child: Text(
+                  _picked.isEmpty
+                      ? l10n.commonAdd
+                      : widget.confirmLabel?.call(_picked.length) ?? l10n.engineProviderAddModels(_picked.length),
+                ),
               ),
             ),
           ],

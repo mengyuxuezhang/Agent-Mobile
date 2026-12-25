@@ -9,7 +9,9 @@ from zipfile import ZipFile
 
 EXCLUDED = (
     "site/", "market/", "services/", "infra/", ".github/",
-    "app/ios/", "app/ohos/", "app/assets/brand/", "app/assets/pets/",
+    "app/ios/", "app/ohos/", "app/macos/", "app/windows/", "app/linux/",
+    "tooling/desktop/", "tooling/build-desktop",
+    "app/assets/brand/", "app/assets/pets/",
     "app/assets/star/", "app/assets/whale/", "app/tool/pet_src/",
     "app/tool/whale_src/", "docs/assets/",
     "app/android/app/src/main/res/drawable-nodpi/companion_widget_",

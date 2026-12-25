@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:dsh_app/managed/brand.dart';
 import 'package:dsh_app/managed/client.dart';
 import 'package:dsh_app/managed/model_sync.dart';
 import 'package:dsh_app/managed/model_gateway.dart';
@@ -99,8 +100,116 @@ void main() {
     expect(models.map((model) => model.id), ['vision', 'text']);
     expect(models.first.toJson()['input'], ['text', 'image']);
     expect(models.first.reasoningEfforts, {'off': 'none', 'low': 'low', 'high': 'high'});
+    for (final model in models) {
+      expect(model.toJson().containsKey('compat'), isFalse);
+    }
     expect(models.last.acceptsImages(), isFalse);
     expect(models.last.thinks, isFalse);
+  });
+
+  test('model session hints require the current server to opt in this exact brand on each catalog', () async {
+    String? offer;
+    var calls = 0;
+    final client = ManagedClient(
+      MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/api/client/model/models');
+        expect(request.headers['x-agent-session-id'], isNull);
+        return http.Response(
+          '{"success":true,"data":{"_managedSessionHint":true,"models":[{"id":"chat","modelType":"text"}]}}',
+          200,
+          headers: {'x-agent-model-session': ?offer},
+        );
+      }),
+      appVersion: '0.1.0',
+      api: Uri.parse('https://fixture.test/api/'),
+    );
+    const brand = ManagedBrand.projectId;
+    for (final header in [null, 'am1/different-$brand', 'am2/$brand', 'am1/$brand', null]) {
+      offer = header;
+      final catalog = await client.models('fixture');
+      final enabled = brand.isNotEmpty && header == 'am1/$brand';
+      expect(supportsModelSessionHint(catalog), enabled);
+      expect(managedModels(catalog).single.toJson()['compat'], enabled ? {'promptCacheKeyMode': 'enabled'} : null);
+    }
+    expect(calls, 5);
+  });
+
+  test('default OEM gateway preserves the original request without any session hint', () async {
+    const original = '{ "model": "chat", "prompt_cache_key": "native", "messages": [] }';
+    final gateway = ManagedModelGateway(
+      MockClient((request) async {
+        expect(request.headers.containsKey('x-agent-session-id'), isFalse);
+        expect(request.headers['x-agent-project-id'], 'white-label');
+        expect(request.body, original);
+        return http.Response('{}', 200, headers: {'content-type': 'application/json'});
+      }),
+      endpoint: Uri.parse('https://fixture.test/api/client/model/v1/chat/completions'),
+      projectId: 'white-label',
+      token: 'fixture',
+      allowedModels: {'chat'},
+    );
+    addTearDown(gateway.close);
+    final url = await gateway.start();
+    final response = await http.post(
+      url.replace(path: '/v1/chat/completions'),
+      headers: {'authorization': 'Bearer ${gateway.key}'},
+      body: original,
+    );
+    expect(response.statusCode, 200);
+  });
+
+  test('relay scope follows the engine conversation and never forwards the raw cache key', () async {
+    final gateway = ManagedModelGateway(
+      MockClient((request) async {
+        expect(request.headers['x-agent-client-platform'], 'android');
+        expect(request.headers['x-agent-project-id'], 'project');
+        expect(jsonDecode(request.body), {
+          'model': 'chat',
+          'messages': [
+            {'role': 'user', 'content': 'same message'},
+          ],
+          'stream': true,
+        });
+        return http.Response(
+          jsonEncode({'scope': request.headers['x-agent-session-id']}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+      endpoint: Uri.parse('https://fixture.test/api/client/model/v1/chat/completions'),
+      projectId: 'project',
+      token: 'fixture',
+      allowedModels: {'chat'},
+      sessionHint: true,
+    );
+    addTearDown(gateway.close);
+    final url = await gateway.start();
+    Future<String?> send(Object? key) async {
+      final reply = await http.post(
+        url.replace(path: '/v1/chat/completions'),
+        headers: {'authorization': 'Bearer ${gateway.key}', 'x-agent-session-id': 'not-trusted'},
+        body: jsonEncode({
+          'model': 'chat',
+          'stream': true,
+          'messages': [
+            {'role': 'user', 'content': 'same message'},
+          ],
+          'prompt_cache_key': ?key,
+        }),
+      );
+      expect(reply.statusCode, 200);
+      return jsonDecode(reply.body)['scope'] as String?;
+    }
+
+    final ids = await Future.wait([send('conversation-A'), send('conversation-B'), send('conversation-A')]);
+    expect(ids.first, matches(RegExp(r'^am1_[A-Za-z0-9_-]{43}$')));
+    expect(ids.first, isNot(contains('conversation-A')));
+    expect(ids.first, ids.last);
+    expect(ids.first, isNot(ids[1]));
+    for (final bad in <Object?>[null, '', '   ', 42, 'x' * 64]) {
+      expect(await send(bad), isNull);
+    }
   });
 
   test('mobile gateway preserves image and reasoning and omits tools only for models without tools', () async {
@@ -108,6 +217,8 @@ void main() {
     final gateway = ManagedModelGateway(
       MockClient((request) async {
         expect(request.headers['x-agent-client-platform'], 'android');
+        expect(request.headers['x-agent-session-id'], startsWith('am1_'));
+        expect(jsonDecode(request.body).containsKey('prompt_cache_key'), isFalse);
         requests.add(jsonDecode(request.body) as Map<String, dynamic>);
         return http.Response('{}', 200, headers: {'content-type': 'application/json'});
       }),
@@ -115,6 +226,7 @@ void main() {
       projectId: 'project',
       token: 'fixture',
       allowedModels: {'vision-tool', 'vision-only'},
+      sessionHint: true,
       modelsWithoutTools: {'vision-only'},
     );
     addTearDown(gateway.close);
@@ -136,6 +248,7 @@ void main() {
         headers: {'authorization': 'Bearer ${gateway.key}', 'content-type': 'application/json'},
         body: jsonEncode({
           'model': model,
+          'prompt_cache_key': 'vision-session',
           'messages': messages,
           'reasoning_effort': 'low',
           'tools': [

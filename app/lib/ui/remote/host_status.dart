@@ -34,7 +34,7 @@ class HostStatusView {
 }
 
 /// Live status of [host]: the engine for 本机, the link for remote hosts.
-HostStatusView watchHostStatus(WidgetRef ref, HostRef host) {
+HostStatusView watchHostStatus(WidgetRef ref, HostRef host, {bool showRelayPath = false}) {
   if (host.isLocal) {
     final view = EngineStatusView.of(ref.watch(localRuntimeProvider));
     return HostStatusView(view.tone, view.label);
@@ -47,19 +47,24 @@ HostStatusView watchHostStatus(WidgetRef ref, HostRef host) {
       null => HostStatusView(StatusTone.idle, appL10n.commonNotConnected),
     };
   }
-  final status = ref.watch(hostLinkStatusProvider(host)).value ?? HostLinkStatus.idle;
+  final snapshot = ref.watch(hostLinkStatusProvider(host));
+  final status = (snapshot.isLoading || snapshot.hasError ? null : snapshot.value) ?? HostLinkStatus.idle;
+  if (showRelayPath && host.kind == HostKind.relay && status.isConnected) {
+    final path = status.network?.path ?? status.path;
+    if (path != null) return HostStatusView(StatusTone.ok, path.label);
+  }
   return HostStatusView.ofLink(status);
 }
 
 IconData hostKindIcon(HostKind kind) => switch (kind) {
   HostKind.local => AppIcons.thisPhone,
   HostKind.ssh => AppIcons.sshHost,
-  HostKind.relay || HostKind.desktop => AppIcons.computer,
+  HostKind.relay || HostKind.computer || HostKind.desktop => AppIcons.computer,
 };
 
 /// Identity tint per kind (one of the 8 fixed pairs), so rows read as a set.
 int hostKindTint(HostKind kind) => switch (kind) {
   HostKind.local => 0,
   HostKind.ssh => 6,
-  HostKind.relay || HostKind.desktop => 1,
+  HostKind.relay || HostKind.computer || HostKind.desktop => 1,
 };

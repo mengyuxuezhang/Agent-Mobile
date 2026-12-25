@@ -54,7 +54,7 @@
   "phoneUnlockSecretsRisk2": "It could complete a payment or transfer you didn’t intend",
   "phoneUnlockOwnAppCan1": "Tap and type inside this app, including changing settings",
   "phoneUnlockOwnAppCan2": "Read conversations and settings on this app’s screens",
-  "phoneUnlockOwnAppRisk1": "Malicious instructions could lead AI to approve its own requests or turn confirmations off",
+  "phoneUnlockOwnAppRisk1": "Text on these screens could carry instructions that mislead the AI",
   "phoneUnlockOwnAppRisk2": "What’s on these screens is sent to the model",
   "phoneUnlockDisclaimer1": "Once on, AI can do the above without anyone confirming.",
   "phoneUnlockDisclaimer2": "AI can be misled by content in web pages, messages or files.",

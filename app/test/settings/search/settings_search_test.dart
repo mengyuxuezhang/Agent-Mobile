@@ -4,6 +4,7 @@
 // nothing matched and not in 网页模式, what only Android has on HarmonyOS); and
 // the two ways in (the hub's capsule, ⚙ held down in the drawer).
 
+import 'package:dsh_app/l10n/gen/app_localizations_en.dart';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/android_features.dart';
@@ -63,6 +64,31 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('matching', () {
+    test('a catalog resolves its words once across query edits', () {
+      var titles = 0;
+      var keywords = 0;
+      final spot = SettingSpot(
+        'counted',
+        page: SettingsPageId.about,
+        title: (_) {
+          titles++;
+          return 'Alpha';
+        },
+        keywords: (_) {
+          keywords++;
+          return 'First, 首个';
+        },
+      );
+      final index = SettingsSearchIndex(spots: [spot], features: const [], zh: _zh, en: _en);
+      expect((titles, keywords), (2, 2));
+      for (final query in ['a', 'al', 'alpha', 'first', '首个']) {
+        expect(index.search(query).single.spot, same(spot));
+      }
+      expect(index.search('missing'), isEmpty);
+      expect((titles, keywords), (2, 2));
+      expect(index.search('First').single.synonym, 'First');
+    });
+
     test('iOS search keeps the available PiP setting and filters unsupported renderer controls', () {
       List<String?> ids(String query) => [
         for (final hit in searchSettings(
@@ -96,10 +122,31 @@ void main() {
       expect(_ids('不再询问'), contains(alwaysAllow.id));
     });
 
-    test('lower case, full width folded, spaces dropped', () {
+    test('lower case, full width folded, diacritics folded, spaces dropped', () {
       expect(normalizeQuery('ＡＰＩ　Key'), 'apikey');
       expect(normalizeQuery(' Dark  Mode '), 'darkmode');
       expect(normalizeQuery('深 色'), '深色');
+      expect(normalizeQuery('Configuración'), 'configuracion');
+      expect(normalizeQuery('Español'), 'espanol');
+      expect(normalizeQuery('Búsqueda'), 'busqueda');
+      expect(normalizeQuery('Pingüino'), 'pinguino');
+      expect(normalizeQuery('Configuracio\u0301n'), 'configuracion');
+      expect(normalizeQuery('Ещё'), 'еще');
+    });
+
+    test('diacritic-folded search matches accented Spanish titles and active catalog', () {
+      final spot = SettingSpot(
+        'es-spot',
+        page: SettingsPageId.about,
+        title: (l) => l.localeName == 'es' ? 'Configuración en Español' : 'Settings',
+        keywords: (l) => l.localeName == 'es' ? 'Búsqueda, Idioma' : 'Search',
+      );
+      final fakeEs = _FakeEsL10n();
+      final index = SettingsSearchIndex(spots: [spot], features: const [], active: fakeEs, zh: _zh, en: _en);
+      expect(index.search('configuracion').single.spot, same(spot));
+      expect(index.search('espanol').single.spot, same(spot));
+      expect(index.search('busqueda').single.spot, same(spot));
+      expect(index.search('settings').single.spot, same(spot));
     });
 
     test('「深色」 and 「dark」 both find 外观 first, whatever the app language', () {
@@ -345,4 +392,8 @@ void main() {
       expect((held, tapped), (1, 1));
     });
   });
+}
+
+class _FakeEsL10n extends L10nEn {
+  _FakeEsL10n() : super('es');
 }
